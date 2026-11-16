@@ -56,15 +56,25 @@ class KuksaTwin:
         ready = asyncio.Event()
 
         async def pump() -> None:
+            initial = True
             while True:
                 try:
                     first = True
                     async for updates in self._client.subscribe_current_values(paths):
-                        if first:  # the databroker opens with current values, not a change
-                            first = False
+                        if first and initial:  # opening snapshot: current values, not a change
+                            first, initial = False, False
                             ready.set()
                             continue
-                        values = {p: dp.value for p, dp in updates.items() if dp is not None}
+                        # After a reconnect the snapshot is delivered: it holds writes made
+                        # while the stream was down.
+                        first = False
+                        values = {
+                            p: dp.value
+                            for p, dp in updates.items()
+                            if dp is not None and dp.value is not None
+                        }
+                        if not values:
+                            continue
                         try:
                             await on_change(values)
                         except Exception:  # one bad update must not end the stream
