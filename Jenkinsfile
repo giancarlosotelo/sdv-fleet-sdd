@@ -44,9 +44,9 @@ def deployPod() {
   return pod(ctr('gcloud', GCLOUD_IMAGE, '200m', '512Mi', SLEEPER) + ctr('python', SLIM_IMAGE, '100m', '256Mi', SLEEPER))
 }
 
+// Later stages run on new pods: check out the tested SHA, not the branch head (a push may have landed since).
 def checkoutSha() {
-  checkout(scm)
-  sh "git checkout -q ${env.SHA}"
+  checkout([$class: 'GitSCM', branches: [[name: env.SHA]], userRemoteConfigs: scm.userRemoteConfigs])
 }
 
 def installVenvs() {
