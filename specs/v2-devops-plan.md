@@ -155,6 +155,10 @@ Setup and teardown are `deploy/setup.sh` and `deploy/teardown.sh`, idempotent, a
   (`gcloud compute ssh` reads the instance); `osAdminLogin` is bound on the VM only. Builds stage source in a
   dedicated bucket `gs://<project>-fleet-build`.
 - **Image tags are immutable** in Artifact Registry; a rebuild of the same SHA reuses the existing images.
+- **Jenkins plugin dependencies are not pinned** (D3 deviation): with `installLatestPlugins: false` the chart
+  resolved an inconsistent set and Declarative Pipeline failed to load. Top-level plugins stay pinned; dependencies
+  come from the update center for core 2.580.3, and `overwritePlugins: true` reinstalls the list on every start.
+- **Jenkins listens on port 80** (`servicePort: 80`; the chart default is 8080).
 - **Pipeline smoke test**: `deploy/smoke.py` waits up to 180 s for `/` and for every van `online` with a speed.
 
 | # | File | Reason | Requirement | What ships now |

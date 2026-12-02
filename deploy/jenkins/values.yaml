@@ -2,11 +2,15 @@
 # values: controller.loadBalancerIP, loadBalancerSourceRanges, jenkinsUrl, agent SA annotation.
 controller:
   serviceType: LoadBalancer
+  servicePort: 80
   resources:
     requests: {cpu: 500m, memory: 1Gi}
     limits: {cpu: "1", memory: 2Gi}
   javaOpts: "-Xmx1g"
-  installLatestPlugins: false  # dependencies at the minimum required version: same set on every install
+  # Minimum dependency versions resolved to an inconsistent set (declarative failed to load), so deps come from
+  # the update center for this core; overwritePlugins makes the plugin dir match this list on every start.
+  installLatestPlugins: true
+  overwritePlugins: true
   installPlugins:
     - kubernetes:4560.vc25b_83890c34
     - workflow-aggregator:608.v67378e9d3db_1
