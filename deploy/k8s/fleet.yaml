@@ -45,11 +45,8 @@ kind: Deployment
 metadata:
   name: fleet-cloud
   namespace: fleet
-  annotations:
-    fleet/git-sha: "@SHA@"
-    fleet/build: "@BUILD@"
-    fleet/deployed-at: "@DEPLOYED_AT@"
-    kubernetes.io/change-cause: "jenkins build @BUILD@ sha @SHA@"
+  annotations:  # fleet/live-sha is set by the Jenkinsfile record stage, only after the smoke test passes
+    kubernetes.io/change-cause: "jenkins build @BUILD@ sha @SHA@ at @DEPLOYED_AT@"
 spec:
   replicas: 1
   revisionHistoryLimit: 10
