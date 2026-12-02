@@ -5,5 +5,6 @@ COPY pyproject.toml ./
 COPY src ./src
 COPY contracts ./contracts
 COPY config ./config
-RUN pip install --no-cache-dir ".[pipeline]"
+# Editable: a regular install leaves out contracts/schemas/*.json (no package data in pyproject, R6).
+RUN pip install --no-cache-dir -e ".[pipeline]"
 ENTRYPOINT ["python", "-m", "fleet.pipeline"]

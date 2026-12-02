@@ -17,7 +17,7 @@ Plan and decisions: `specs/v2-devops-plan.md`. Project `project-f2995e59-f5d2-49
 |---|---|
 | Dashboard | `http://<dashboard-ip>/`: `gcloud compute addresses describe dashboard-ip --region us-central1 --format='value(address)'` |
 | Jenkins | `http://<jenkins-ip>/`, user `admin`, password: `kubectl -n jenkins get secret jenkins -o jsonpath='{.data.jenkins-admin-password}' \| base64 -d`. Reachable only from GitHub's hook ranges and the IP that ran setup; re-run setup after your IP changes |
-| Live commit (cloud) | `kubectl -n fleet get deploy fleet-cloud -o jsonpath='{.metadata.annotations}'` (`fleet/git-sha`, `fleet/build`, `fleet/deployed-at`) |
+| Live commit (cloud) | `kubectl -n fleet get deploy fleet-cloud -o jsonpath='{.metadata.annotations}'` (`fleet/live-sha`, `fleet/live-build`, `fleet/live-at`: last SHA that passed the smoke test) |
 | Live commit (vans) | `gcloud compute ssh fleet-vans --zone us-central1-a --tunnel-through-iap --command 'cat /opt/fleet/DEPLOYED'` |
 | Deploy history | `kubectl -n fleet rollout history deploy/fleet-cloud`; Jenkins job `fleet` (build description = SHA) |
 | Cloud logs | `kubectl -n fleet logs deploy/fleet-cloud -c app` (or `-c zenoh`); Cloud Logging, resource `k8s_container`, namespace `fleet` |
@@ -30,7 +30,7 @@ Jenkins rolls back on its own when the smoke test fails. To roll back to a known
 Jenkins job "with the old commit" by pushing a revert to `master` (preferred: keeps P1/P5), or in an emergency:
 
 ```sh
-kubectl -n fleet rollout undo deploy/fleet-cloud            # previous revision
+kubectl -n fleet rollout undo deploy/fleet-cloud            # previous revision; check it was a good one in rollout history
 kubectl -n fleet rollout status deploy/fleet-cloud
 ```
 

@@ -49,6 +49,16 @@ def checkoutSha() {
   checkout([$class: 'GitSCM', branches: [[name: env.SHA]], userRemoteConfigs: scm.userRemoteConfigs])
 }
 
+// Applies the manifest printed by `manifest` (cat of the file, or git show of an older SHA) with image `sha`.
+def applyCloud(String sha, String manifest) {
+  sh """
+    ${manifest} | sed -e "s|@PROJECT@|\$PROJECT|g" -e "s|@REGISTRY@|\$REGISTRY|g" -e "s|@SHA@|${sha}|g" \
+        -e "s|@BUILD@|\$BUILD_NUMBER|g" -e "s|@DEPLOYED_AT@|\$(date -u +%FT%TZ)|g" \
+        -e "s|@DASHBOARD_IP@|\$DASHBOARD_IP|g" -e "s|@ZENOH_IP@|\$ZENOH_IP|g" | kubectl apply -f -
+    kubectl -n fleet rollout status deploy/fleet-cloud --timeout=300s
+  """
+}
+
 def installVenvs() {
   sh '''
     pip install -q virtualenv==21.15.14
@@ -154,22 +164,23 @@ pipeline {
         stage('deploy cloud') {
           steps {
             script {
-              env.PREV_SHA = sh(returnStdout: true, script: "kubectl -n fleet get deploy fleet-cloud -o jsonpath='{.metadata.annotations.fleet/git-sha}' 2>/dev/null || true").trim()
+              // Last SHA that passed the smoke test; written only by the record stage.
+              env.PREV_SHA = sh(returnStdout: true, script: "kubectl -n fleet get deploy fleet-cloud -o jsonpath='{.metadata.annotations.fleet/live-sha}' 2>/dev/null || true").trim()
               env.DEPLOYED = '1'
             }
-            sh '''
-              sed -e "s|@PROJECT@|$PROJECT|g" -e "s|@REGISTRY@|$REGISTRY|g" -e "s|@SHA@|$SHA|g" \
-                  -e "s|@BUILD@|$BUILD_NUMBER|g" -e "s|@DEPLOYED_AT@|$(date -u +%FT%TZ)|g" \
-                  -e "s|@DASHBOARD_IP@|$DASHBOARD_IP|g" -e "s|@ZENOH_IP@|$ZENOH_IP|g" \
-                  deploy/k8s/fleet.yaml | kubectl apply -f -
-              kubectl -n fleet rollout status deploy/fleet-cloud --timeout=300s
-            '''
+            applyCloud(env.SHA, 'cat deploy/k8s/fleet.yaml')
           }
         }
         stage('deploy vans') { steps { deployVans(env.SHA) } }
         stage('smoke') { steps { container('python') { sh 'python deploy/smoke.py http://$DASHBOARD_IP' } } }
         stage('record') {
-          steps { echo "live: sha ${env.SHA} build ${env.BUILD_NUMBER} dashboard http://${env.DASHBOARD_IP}" }
+          steps {
+            sh '''
+              kubectl -n fleet annotate deploy/fleet-cloud --overwrite fleet/live-sha=$SHA \
+                fleet/live-build=$BUILD_NUMBER fleet/live-at=$(date -u +%FT%TZ)
+            '''
+            echo "live: sha ${env.SHA} build ${env.BUILD_NUMBER} dashboard http://${env.DASHBOARD_IP}"
+          }
         }
       }
       post {
@@ -177,13 +188,8 @@ pipeline {
           script {
             if (env.DEPLOYED == '1' && env.PREV_SHA) {
               echo "rolling back to ${env.PREV_SHA}"
-              sh '''
-                kubectl -n fleet rollout undo deploy/fleet-cloud
-                kubectl -n fleet rollout status deploy/fleet-cloud --timeout=300s
-                kubectl -n fleet set image cronjob/fleet-pipeline pipeline=$REGISTRY/pipeline:$PREV_SHA
-                kubectl -n fleet annotate deploy/fleet-cloud --overwrite fleet/git-sha=$PREV_SHA \
-                  "kubernetes.io/change-cause=rollback by build $BUILD_NUMBER to $PREV_SHA"
-              '''
+              // The last good SHA's own manifest, not `rollout undo`: the previous revision may be a failed one.
+              applyCloud(env.PREV_SHA, "git -c safe.directory='*' show ${env.PREV_SHA}:deploy/k8s/fleet.yaml")
               deployVans(env.PREV_SHA)
               container('python') { sh 'python deploy/smoke.py http://$DASHBOARD_IP' }
             }
