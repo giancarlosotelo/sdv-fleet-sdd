@@ -28,6 +28,7 @@ Polyline = tuple[tuple[float, float], ...]
 
 @dataclass(frozen=True)
 class DemoOptions:
+    host: str = "127.0.0.1"
     port: int = 8000
     time_scale: float = 10.0
     seed: int = 42
@@ -149,7 +150,7 @@ async def build_demo(
         sims[van.id] = Simulator(van, routes[van.route.id], cfg.charging, rng)
     app = create_app(service, cfg, routes)
     server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=opts.port, log_level="warning")
+        uvicorn.Config(app, host=opts.host, port=opts.port, log_level="warning")
     )
     return Demo(
         cfg, opts, clock, storage, service, bridge, twins, sims, publishers, server, zenoh, pubsub

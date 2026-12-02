@@ -54,3 +54,24 @@ def test_req140_entrypoint_args_match_manifest():
     args = parse(["publisher", "--vehicle", "veh-03", "--kuksa-port", "55563"])
 
     assert (args.role, args.vehicle, args.kuksa_port) == ("publisher", "veh-03", 55563)
+
+
+def test_req143_manifests_keep_local_image_and_zenoh_by_default():
+    config = yaml.safe_load(
+        manifest_for(CFG, CFG.vehicles[0], 0)["workloads"]["publisher"]["runtimeConfig"]
+    )
+
+    assert config["image"] == "fleet-vehicle:0.1.0"
+    assert config["commandArgs"][-2:] == ["--zenoh", "tcp/127.0.0.1:7447"]
+
+
+def test_req143_manifests_use_the_given_image_and_zenoh_endpoint(tmp_path):
+    image, zenoh = "us-central1-docker.pkg.dev/p/fleet/vehicle:abc123", "tcp/10.128.0.9:7447"
+
+    paths = write_manifests(CFG, tmp_path, image=image, zenoh=zenoh)
+
+    for role in WORKLOADS[1:]:
+        workload = yaml.safe_load(paths[0].read_text())["workloads"][role]
+        config = yaml.safe_load(workload["runtimeConfig"])
+        assert config["image"] == image
+        assert config["commandArgs"][-2:] == ["--zenoh", zenoh]

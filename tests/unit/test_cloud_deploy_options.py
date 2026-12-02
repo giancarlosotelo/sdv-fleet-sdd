@@ -1,9 +1,15 @@
+from pathlib import Path
+
 import pytest
 
+from fleet.config import load_config
 from fleet.demo.__main__ import parse
+from fleet.demo.wiring import DemoOptions, build_demo
 from fleet.transport import pubsub_real
+from tests.harness.routes import fixture_polyline
 
 pytestmark = pytest.mark.standin
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class FakeClient:
@@ -39,3 +45,19 @@ def test_req143_pubsub_uses_the_configured_cloud_project(env):
 def test_req143_demo_runs_vans_unless_no_vans_is_given():
     assert parse([]).vans is True
     assert parse(["--no-vans"]).vans is False
+
+
+def test_req143_dashboard_binds_localhost_unless_host_is_given():
+    assert parse([]).host == "127.0.0.1"
+    assert parse(["--host", "0.0.0.0"]).host == "0.0.0.0"
+
+
+async def test_req143_demo_server_binds_the_given_host(tmp_path):
+    cfg = load_config(ROOT / "config" / "fleet.yaml")
+    routes = {rid: fixture_polyline(rid) for rid in cfg.routes}
+    opts = DemoOptions(host="0.0.0.0", vans=False, db=tmp_path / "f.db")
+
+    demo = await build_demo(cfg, routes, opts)
+    demo.storage.close()
+
+    assert demo.server.config.host == "0.0.0.0"

@@ -1,0 +1,58 @@
+# Applied once by deploy/setup.sh: namespace and what the Jenkins agent may do in the cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fleet
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-deployer
+  namespace: fleet
+rules:
+  - apiGroups: ["", apps, batch]
+    resources: [serviceaccounts, persistentvolumeclaims, services, configmaps, deployments, deployments/scale, replicasets, cronjobs, pods, pods/log]
+    verbs: [get, list, watch, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-deployer
+  namespace: fleet
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-deployer
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-agent
+    namespace: jenkins
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-vss
+  namespace: jenkins
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-vss
+  namespace: jenkins
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-vss
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-agent
+    namespace: jenkins

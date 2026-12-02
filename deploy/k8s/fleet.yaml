@@ -1,0 +1,170 @@
+# Cloud side of REQ-143. Rendered by the Jenkinsfile: @PROJECT@ @REGISTRY@ @SHA@ @BUILD@ @DEPLOYED_AT@
+# @DASHBOARD_IP@ @ZENOH_IP@. Sizes: specs/v2-devops-plan.md §5.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fleet-cloud
+  namespace: fleet
+  annotations:
+    iam.gke.io/gcp-service-account: fleet-cloud@@PROJECT@.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fleet-pipeline
+  namespace: fleet
+  annotations:
+    iam.gke.io/gcp-service-account: fleet-pipeline@@PROJECT@.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-data
+  namespace: fleet
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleet-pipeline-data
+  namespace: fleet
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet-cloud
+  namespace: fleet
+  annotations:
+    fleet/git-sha: "@SHA@"
+    fleet/build: "@BUILD@"
+    fleet/deployed-at: "@DEPLOYED_AT@"
+    kubernetes.io/change-cause: "jenkins build @BUILD@ sha @SHA@"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: fleet-cloud
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0  # single writer on a ReadWriteOnce SQLite volume
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: fleet-cloud
+    spec:
+      serviceAccountName: fleet-cloud
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: app
+          image: "@REGISTRY@/cloud:@SHA@"
+          env:
+            - name: FLEET_PUBSUB_PROJECT
+              value: "@PROJECT@"
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /api/snapshot
+              port: 8000
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - name: data
+              mountPath: /app/out
+        - name: zenoh
+          image: eclipse/zenoh:1.10.2@sha256:1885c59e7df9f38f73cc3ec0ba5b8efccb566b059a9ae3dd9c3095dcf760b86f
+          ports:
+            - containerPort: 7447
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: fleet-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-dashboard
+  namespace: fleet
+spec:
+  type: LoadBalancer
+  loadBalancerIP: "@DASHBOARD_IP@"
+  selector:
+    app: fleet-cloud
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-zenoh
+  namespace: fleet
+  annotations:
+    networking.gke.io/load-balancer-type: Internal
+spec:
+  type: LoadBalancer
+  loadBalancerIP: "@ZENOH_IP@"
+  selector:
+    app: fleet-cloud
+  ports:
+    - port: 7447
+      targetPort: 7447
+      protocol: TCP
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fleet-pipeline
+  namespace: fleet
+spec:
+  schedule: "*/10 * * * *"  # GKE stand-in for Dataflow until R1 lands
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 600
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: fleet-pipeline
+          restartPolicy: Never
+          containers:
+            - name: pipeline
+              image: "@REGISTRY@/pipeline:@SHA@"
+              command: [sh, -c]
+              args:
+                - >-
+                  python -m fleet.pipeline --db out/pipeline.db
+                  --subscription projects/@PROJECT@/subscriptions/pipeline-telemetry &&
+                  python -m fleet.pipeline --db out/pipeline.db
+                  --subscription projects/@PROJECT@/subscriptions/pipeline-hazards
+              resources:
+                requests: {cpu: 500m, memory: 1Gi}
+                limits: {memory: 2Gi}
+              volumeMounts:
+                - name: data
+                  mountPath: /app/out
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: fleet-pipeline-data

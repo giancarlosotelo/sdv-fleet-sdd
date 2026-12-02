@@ -1,7 +1,7 @@
 Set up CI/CD and the cloud deployment for this repository (spec REQ-143), using the devops-delivery skill. Delivery first: only the small code changes the skill allows, nothing else in src/, tests/, contracts/ or config/.
 
 Context:
-- Google Cloud project: <PROJECT_ID>, region us-central1. I run anything that touches GCP myself in Cloud Shell; you write the scripts.
+- Google Cloud project: <PROJECT_ID>, region us-central1. You run the gcloud, kubectl and helm commands yourself from this machine (I've logged in with gcloud). Ask me once before the setup and once before the teardown, since they create and delete billed resources.
 - CI/CD runs on Jenkins on GKE, set up as in our course lab (Helm chart, Kubernetes pod agents, Jenkinsfile from SCM, GitHub webhook). The GitHub Actions CI on pull requests stays as it is.
 - Continuous deployment: every green commit on main goes live, with a smoke test and automatic rollback.
 - Target: the vans on a VM under Ankaios, the cloud service and dashboard on GKE, real Pub/Sub, the pipeline on Dataflow.
