@@ -1,3 +1,4 @@
+import itertools
 import math
 import random
 from pathlib import Path
@@ -108,3 +109,19 @@ async def test_req074_databroker_outage_does_not_crash_or_reset_the_simulator(ca
     odometer = (await twin.get([signals.ODOMETER]))[signals.ODOMETER]
     assert odometer == pytest.approx(run(make(), 30)[-1].odometer_km)
     assert "databroker restarting" in caplog.text
+
+
+def test_req121_injected_brake_is_held_by_the_simulator():
+    sim = make("veh-01")
+    moving = next(s for s in run(sim, 120) if s.speed_kmh > 40)
+    before = sim.step(DT)
+
+    sim.inject_brake(7.5, hold_s=1.0)
+    held = run(sim, 1.0)
+    after = sim.step(DT)
+
+    assert moving.speed_kmh > 40
+    assert [s.accel_ms2 for s in held] == [-7.5] * 10
+    assert held[-1].speed_kmh == pytest.approx(before.speed_kmh - 7.5 * 1.0 * 3.6)
+    assert all(b.odometer_km >= a.odometer_km for a, b in itertools.pairwise(held))
+    assert after.accel_ms2 != -7.5

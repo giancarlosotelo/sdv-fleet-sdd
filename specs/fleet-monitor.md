@@ -148,6 +148,7 @@ Each requirement has acceptance criteria (AC) written so that a test can check t
 **REQ-072 Publish rates.** Telemetry publishes at 1 Hz wall-clock per van, at any time scale. A hazard message publishes immediately on every current-hazard change, including the change to none.
 - AC1: Over 10 wall-seconds, each van publishes 10 ± 1 telemetry messages, at both 1× and 10×.
 - AC2: The time from a hazard change in the twin to the Zenoh put is < 100 ms in the stand-in test.
+- AC3: A hazard message carries the type, severity and T0 of one detector write, even when the databroker drops a notification for a lagging subscriber (R4, approved 2026-12-02).
 
 **REQ-073 Zenoh → Pub/Sub.** A bridge forwards every Zenoh message to Pub/Sub (`telemetry` and `hazards` topics) unchanged.
 - AC1: The message body and `msg_id` are identical on both sides.
@@ -229,6 +230,7 @@ Each requirement has acceptance criteria (AC) written so that a test can check t
 
 **REQ-121 Hazard injection + latency report.** `--inject-hazards N` writes N harsh-braking decelerations (≥ 7 m/s²) into the vans' twin signals, spread over time and across vans, so each one goes through detector → publisher → transport → cloud. When done, it prints count, median, p95, max and PASS/FAIL against p95 < 2 s, and exits non-zero on FAIL.
 - AC1: N injections produce N hazard alerts in the report.
+- AC2: Each injection goes through the van's simulator (the only writer of the acceleration signal), which holds the deceleration for 1 s of sim time, so a detector whose twin subscription lags still reads it (R4, approved 2026-12-02).
 
 ### quality
 
