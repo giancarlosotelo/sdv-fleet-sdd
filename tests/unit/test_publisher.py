@@ -167,3 +167,43 @@ async def test_req072_one_tick_hazard_is_published_even_if_already_cleared():
         await asyncio.sleep(0)
 
     assert got == ["harsh_braking", "none"]
+
+
+class DropsTypeNotificationTwin(InMemoryTwin):
+    """Drops one HAZARD_TYPE notification, as the databroker's latest-only buffer does for a lagging
+    subscriber (kuksa-databroker 0.6.0 broker.rs: capacity 1 when no buffer size is requested)."""
+
+    drop_next_type = False
+
+    async def set(self, values):
+        self._check(values)
+        self._values.update(values)
+        for path, value in values.items():
+            if path == signals.HAZARD_TYPE and self.drop_next_type:
+                self.drop_next_type = False
+                continue
+            for paths, on_change in self._subscribers:
+                if path in paths:
+                    await on_change({path: value})
+
+
+async def test_req072_hazard_type_is_not_torn_when_its_notification_is_dropped():
+    """R4: a dropped type notification published 'none' with severity 3, so the alert was lost."""
+    twin, zenoh, clock = DropsTypeNotificationTwin(signals.ALL), StandInZenoh(), FakeClock()
+    await twin.set(STATE)
+    got = []
+
+    async def capture(key, payload):
+        msg = json.loads(payload)
+        got.append((msg["hazard_type"], msg["severity"], msg["t0"]))
+
+    await zenoh.subscribe("fleet/*/hazard", capture)
+    await Publisher("veh-02", twin, zenoh, clock, telemetry_hz=1.0, buffer_size=60).start()
+
+    await twin.set({signals.HAZARD_TYPE: "none", signals.HAZARD_SEVERITY: 0, signals.HAZARD_T0: 1})
+    twin.drop_next_type = True
+    await twin.set(
+        {signals.HAZARD_TYPE: "harsh_braking", signals.HAZARD_SEVERITY: 3, signals.HAZARD_T0: 2}
+    )
+
+    assert got == [("none", 0, 1), ("harsh_braking", 3, 2)]

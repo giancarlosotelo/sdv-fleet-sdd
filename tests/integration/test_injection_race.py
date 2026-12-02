@@ -1,0 +1,75 @@
+"""R4: an injected brake must reach the detector even when its twin subscription lags (REQ-121 AC1)."""
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from fleet.config import load_config
+from fleet.demo import wiring
+from fleet.demo.inject import inject_hazards
+from fleet.demo.report import latency_report
+from fleet.demo.wiring import DemoOptions, build_demo
+from fleet.vehicle import signals
+from fleet.vehicle.twin import InMemoryTwin
+from tests.harness.routes import fixture_polyline
+from tests.harness.server import free_port
+
+pytestmark = pytest.mark.standin
+CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
+ROUTES = {rid: fixture_polyline(rid) for rid in CFG.routes}
+LAG_S = 0.03  # 3 simulator ticks at 10x: a subscriber this far behind sees only the latest values
+
+
+class LaggingTwin(InMemoryTwin):
+    """Delivers only the latest value per signal every LAG_S, as a lagging Kuksa subscriber sees."""
+
+    def __init__(self):
+        super().__init__(signals.ALL)
+        self._pending: list[tuple[set[str], dict]] = []
+        self._tasks: list[asyncio.Task] = []
+
+    async def set(self, values):
+        self._check(values)
+        self._values.update(values)
+        for paths, pending in self._pending:
+            pending.update({p: v for p, v in values.items() if p in paths})
+
+    async def subscribe(self, paths, on_change):
+        self._check(paths)
+        pending: dict = {}
+        self._pending.append((set(paths), pending))
+
+        async def flush():
+            while True:
+                await asyncio.sleep(LAG_S)
+                if pending:
+                    batch = dict(pending)
+                    pending.clear()
+                    await on_change(batch)
+
+        self._tasks.append(asyncio.create_task(flush()))
+
+    async def close(self):
+        for task in self._tasks:
+            task.cancel()
+
+
+async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path, monkeypatch):
+    async def lagging_twin(opts, index):
+        return LaggingTwin()
+
+    monkeypatch.setattr(wiring, "_twin", lagging_twin)
+    opts = DemoOptions(port=free_port(), time_scale=10.0, db=tmp_path / "f.db")
+    demo = await build_demo(CFG, ROUTES, opts)
+    await demo.start()
+    try:
+        await asyncio.sleep(1.0)
+        injections = await inject_hazards(demo, 20)
+        await asyncio.sleep(1.0)
+        report = latency_report(demo, injections)
+    finally:
+        await demo.stop()
+
+    assert report.injected_alerts == 20, report.text
+    assert report.passed, report.text

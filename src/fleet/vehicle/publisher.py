@@ -64,17 +64,18 @@ class Publisher:
         }
 
     async def _on_hazard(self, values: dict[str, Any]) -> None:
-        # The detector sets type, severity, T0 in one write and the databroker notifies them one by
-        # one in that order; build the message from notified values, since a get() may already see
-        # the next change when a hazard lasts a single tick.
+        # Databroker drops notifications a lagging subscriber hasn't read (buffer of 1): read the hazard
+        # back; same T0 is the same write, a newer T0 means a one-tick hazard, so keep notified values.
         self._hazard.update(values)
         if signals.HAZARD_T0 not in values:
             return
         try:
-            pos = await self._twin.get(POSITION)
+            pos = await self._twin.get(POSITION + HAZARD_SIGNALS)
         except TwinUnavailable as ex:  # log and keep running (REQ-074)
             log.warning("veh %s: can't read position for hazard: %s", self._vid, ex)
             pos = dict.fromkeys(POSITION)
+        if pos.get(signals.HAZARD_T0) == values[signals.HAZARD_T0]:
+            self._hazard.update({s: pos[s] for s in HAZARD_SIGNALS})
         msg = self._envelope("hazard", pos[signals.SIM_TIME] or 0.0) | {
             "hazard_type": self._hazard[signals.HAZARD_TYPE],
             "severity": self._hazard[signals.HAZARD_SEVERITY],

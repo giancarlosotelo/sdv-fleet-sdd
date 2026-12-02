@@ -76,6 +76,7 @@ class Simulator:
         self._traction_left = 0.0
         self._charging_now = False
         self._needs_charge = False
+        self._inject_decel, self._inject_left = 0.0, 0.0
         self._plan_trip()
 
     def _plan_trip(self) -> None:
@@ -138,9 +139,15 @@ class Simulator:
             trip=self._trip,
         )
 
+    def inject_brake(self, decel_ms2: float, hold_s: float) -> None:
+        """Hard brake for hold_s of sim time; held so a lagging detector subscription still reads it (REQ-121)."""
+        self._inject_decel, self._inject_left = decel_ms2, hold_s
+
     def step(self, dt: float) -> VanState:
         self._t += dt
-        if self._charging_now:
+        if self._inject_left > 1e-9:
+            self._brake_injected(dt)
+        elif self._charging_now:
             self._charge(dt)
         elif self._dwell_left > 0:
             self._dwell_left -= dt
@@ -152,6 +159,15 @@ class Simulator:
         target_c = 55 + 0.45 * self._v * 3.6 + 3 * max(self._accel, 0.0)
         self._coolant += (target_c - self._coolant) * min(dt / 60, 1.0)
         return self._state()
+
+    def _brake_injected(self, dt: float) -> None:
+        self._inject_left -= dt
+        v_new = max(self._v - self._inject_decel * dt, 0.0)
+        ds = min((self._v + v_new) / 2 * dt, max(self._loop_m - 1e-6 - self._s, 0.0))
+        self._v, self._accel = v_new, -self._inject_decel
+        self._s += ds
+        self._odometer_m += ds
+        self._drain(ds, dt)
 
     def _charge(self, dt: float) -> None:
         self._v, self._accel = 0.0, 0.0
