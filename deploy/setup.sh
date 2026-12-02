@@ -89,6 +89,8 @@ for pair in fleet-builder:roles/artifactregistry.writer fleet-deployer:roles/art
 done
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$(sa fleet-deployer)" \
   --role roles/storage.objectAdmin >/dev/null
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$(sa fleet-deployer)" \
+  --role roles/storage.legacyBucketReader >/dev/null  # builds submit reads the bucket (storage.buckets.get)
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$(sa fleet-builder)" \
   --role roles/storage.objectViewer >/dev/null
 for s in fleet-builder fleet-vans; do
