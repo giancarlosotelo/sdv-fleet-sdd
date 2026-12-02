@@ -253,6 +253,8 @@ Each requirement has acceptance criteria (AC) written so that a test can check t
 - AC1: The workflow file defines both jobs, triggered on `pull_request`.
 
 **REQ-143 [V2] Cloud deployment.** The vans run on a GCP VM under Ankaios. The cloud service and dashboard run on GKE. The pipeline runs on Pub/Sub + Dataflow. Main auto-deploys.
+- AC1: With `FLEET_PUBSUB_PROJECT` set to a project other than `fleet-local`, the Pub/Sub adapter uses that project and does not fall back to the emulator. Unset, it behaves as in V1 (project `fleet-local`, emulator `127.0.0.1:8085`).
+- AC2: `fleet-demo --no-vans` runs the cloud service, bridge and dashboard without vans, so the vans can run as separate `fleet.vehicle` workloads (REQ-140) that reach it over Zenoh. Without the flag, the demo is unchanged.
 
 ## 4. Tech stack
 

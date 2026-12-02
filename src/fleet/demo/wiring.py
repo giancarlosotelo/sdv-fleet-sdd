@@ -36,6 +36,7 @@ class DemoOptions:
     real_kuksa: bool = False
     real_zenoh: bool = False
     real_pubsub: bool = False
+    vans: bool = True
     dt_s: float = 0.1
 
 
@@ -136,7 +137,7 @@ async def build_demo(
     bridge = Bridge(zenoh, pubsub, clock, cfg.publisher.buffer_size)
     await bridge.start()
     twins, sims, publishers = {}, {}, {}
-    for i, van in enumerate(cfg.vehicles):
+    for i, van in enumerate(cfg.vehicles if opts.vans else ()):
         twin = await _twin(opts, i)
         await Detector(twin, van.route.speed_limit_kmh, cfg.thresholds, clock).start()
         publisher = Publisher(
