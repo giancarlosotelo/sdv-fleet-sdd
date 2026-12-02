@@ -79,10 +79,10 @@ def deployVans(String sha) {
     SSH="gcloud compute ssh ${env.VM} --zone ${env.ZONE} --project ${env.PROJECT} --tunnel-through-iap --quiet"
     \$SSH --command 'rm -rf /tmp/fleet && mkdir -p /tmp/fleet'
     gcloud compute scp --recurse --zone ${env.ZONE} --project ${env.PROJECT} --tunnel-through-iap --quiet \
-      out/ankaios vss deploy/vm/deploy-vans.sh ${env.VM}:/tmp/fleet/
+      out/ankaios vss deploy/vm/startup.sh deploy/vm/deploy-vans.sh ${env.VM}:/tmp/fleet/
     \$SSH --command 'sudo rm -rf /opt/fleet/ankaios/*.yaml /opt/fleet/vss && sudo mkdir -p /opt/fleet/ankaios \
       && sudo cp /tmp/fleet/ankaios/*.yaml /opt/fleet/ankaios/ && sudo cp -r /tmp/fleet/vss /opt/fleet/vss \
-      && sudo bash /tmp/fleet/deploy-vans.sh ${env.REGISTRY}/vehicle:${sha} ${sha} ${env.BUILD_NUMBER}'
+      && sudo bash /tmp/fleet/startup.sh && sudo bash /tmp/fleet/deploy-vans.sh ${env.REGISTRY}/vehicle:${sha} ${sha} ${env.BUILD_NUMBER}'
   """
 }
 
