@@ -1,5 +1,5 @@
 #!/bin/bash
-# VM startup script (every boot, idempotent): podman + Ankaios v0.7.0, one server and one agent per van.
+# VM startup script (every boot and every van deploy, idempotent): podman + Ankaios v0.7.0, one server and one agent per van.
 # Ankaios v0.7 keeps the manifests' apiVersion v0.1; each van gets its own server because the
 # generated manifests reuse workload names (databroker, simulator, ...) across vans.
 set -euo pipefail
@@ -26,6 +26,7 @@ After=ank-server@%i.service
 Requires=ank-server@%i.service
 [Service]
 EnvironmentFile=/opt/fleet/ankaios/%i.env
+RuntimeDirectory=ankaios-%i
 ExecStart=/usr/local/bin/ank-agent --insecure --name %i --server-url http://127.0.0.1:${ANK_PORT} --run-folder /run/ankaios-%i
 Restart=always
 [Install]
