@@ -1,0 +1,8 @@
+# Cloud Build upload (deploy/cloudbuild.yaml); routes are fetched inside the build.
+.git
+.venv*/
+**/__pycache__/
+.pytest_cache/
+*.egg-info/
+.cache/
+out/

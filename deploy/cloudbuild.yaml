@@ -1,0 +1,32 @@
+# Builds the three images once per commit, tagged with the git SHA (specs/v2-devops-plan.md D3).
+steps:
+  - id: routes
+    name: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    entrypoint: sh
+    env: ["PYTHONPATH=src:."]
+    args:
+      - -c
+      - >-
+        pip install --quiet --no-cache-dir pyyaml==6.0.3 httpx==0.28.1 &&
+        python -c "from pathlib import Path; from fleet.config import load_config;
+        from fleet.routes.cache import load_route;
+        [load_route(r) for r in load_config(Path('config/fleet.yaml')).routes.values()]"
+  - id: vehicle
+    name: gcr.io/cloud-builders/docker@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1
+    args: [build, -f, deploy/Dockerfile, -t, "${_REGISTRY}/vehicle:${_SHA}", .]
+    waitFor: [routes]
+  - id: cloud
+    name: gcr.io/cloud-builders/docker@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1
+    args: [build, -f, deploy/cloud.Dockerfile, -t, "${_REGISTRY}/cloud:${_SHA}", .]
+    waitFor: [routes]
+  - id: pipeline
+    name: gcr.io/cloud-builders/docker@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1
+    args: [build, -f, deploy/pipeline.Dockerfile, -t, "${_REGISTRY}/pipeline:${_SHA}", .]
+    waitFor: ["-"]
+images:
+  - "${_REGISTRY}/vehicle:${_SHA}"
+  - "${_REGISTRY}/cloud:${_SHA}"
+  - "${_REGISTRY}/pipeline:${_SHA}"
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1200s

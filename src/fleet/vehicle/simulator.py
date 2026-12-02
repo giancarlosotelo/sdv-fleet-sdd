@@ -2,6 +2,7 @@
 
 import bisect
 import itertools
+import logging
 import math
 import random
 from dataclasses import dataclass
@@ -9,7 +10,9 @@ from dataclasses import dataclass
 from fleet.clock import Clock
 from fleet.config import Charging, Vehicle
 from fleet.vehicle import signals
-from fleet.vehicle.twin import Twin
+from fleet.vehicle.twin import Twin, TwinUnavailable
+
+log = logging.getLogger(__name__)
 
 CRUISE_ACCEL_MS2 = 1.5
 EASE_OFF_MS2 = 1.0
@@ -232,9 +235,18 @@ async def run_simulator(
 
     Pacing by deadline keeps slow twin writes (a real databroker) from stretching sim time.
     """
-    done, deadline_ms = 0, clock.now_ms()
+    done, deadline_ms, failing = 0, clock.now_ms(), False
     while ticks is None or done < ticks:
-        await twin.set(state_to_signals(sim.step(dt_s)))
+        state = sim.step(dt_s)
+        try:
+            await twin.set(state_to_signals(state))
+            if failing:
+                log.info("databroker writes recovered")
+            failing = False
+        except TwinUnavailable as ex:  # keep driving; a restart would reset odometer and trip
+            if not failing:
+                log.warning("databroker write failed, still simulating: %s", ex)
+            failing = True
         deadline_ms += dt_s / time_scale * 1000
         await clock.sleep(max(deadline_ms - clock.now_ms(), 0) / 1000)
         done += 1

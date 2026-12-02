@@ -86,3 +86,25 @@ async def test_req032_slow_twin_writes_do_not_slow_sim_time():
     await run_simulator(make(), SlowTwin(signals.ALL), clock, time_scale=10.0, dt_s=DT, ticks=1000)
 
     assert clock.ms - start == pytest.approx(10_000, abs=10)  # 100 sim-s at 10x = 10 wall-s
+
+
+async def test_req074_databroker_outage_does_not_crash_or_reset_the_simulator(caplog):
+    from fleet.vehicle.twin import TwinUnavailable
+
+    class FlakyTwin(InMemoryTwin):
+        def __init__(self):
+            super().__init__(signals.ALL)
+            self.calls = 0
+
+        async def set(self, values):
+            self.calls += 1
+            if 100 <= self.calls < 200:
+                raise TwinUnavailable("databroker restarting")
+            await super().set(values)
+
+    twin = FlakyTwin()
+    await run_simulator(make(), twin, FakeClock(), time_scale=10.0, dt_s=DT, ticks=300)
+
+    odometer = (await twin.get([signals.ODOMETER]))[signals.ODOMETER]
+    assert odometer == pytest.approx(run(make(), 30)[-1].odometer_km)
+    assert "databroker restarting" in caplog.text

@@ -17,9 +17,10 @@ PUBLISH_TIMEOUT_S = 5.0
 class RealPubSub:
     """Google Pub/Sub client; in V1 it talks to the emulator from deploy/compose.yaml."""
 
-    def __init__(self, project: str = PROJECT):
-        os.environ.setdefault("PUBSUB_EMULATOR_HOST", DEFAULT_EMULATOR)
-        self._project = project
+    def __init__(self, project: str | None = None):
+        self._project = project or os.environ.get("FLEET_PUBSUB_PROJECT", PROJECT)
+        if self._project == PROJECT:
+            os.environ.setdefault("PUBSUB_EMULATOR_HOST", DEFAULT_EMULATOR)
         self._publisher = pubsub_v1.PublisherClient(
             batch_settings=pubsub_v1.types.BatchSettings(max_messages=1)
         )

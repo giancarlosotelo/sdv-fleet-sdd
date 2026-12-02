@@ -15,6 +15,7 @@ WARM_UP_S = 2.0
 def parse(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="fleet-demo", description="SDV fleet monitor laptop demo")
     p.add_argument("--config", type=Path, default=Path("config/fleet.yaml"))
+    p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int)
     p.add_argument("--time-scale", type=float)
     p.add_argument("--seed", type=int)
@@ -23,6 +24,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--real-kuksa", action="store_true")
     p.add_argument("--real-zenoh", action="store_true")
     p.add_argument("--real-pubsub", action="store_true")
+    p.add_argument("--no-vans", dest="vans", action="store_false")
     return p.parse_args(argv)
 
 
@@ -34,6 +36,7 @@ async def run(args: argparse.Namespace) -> int:
         print(f"fleet-demo: {ex}", file=sys.stderr)
         return 2
     opts = DemoOptions(
+        host=args.host,
         port=args.port or cfg.demo.port,
         time_scale=args.time_scale or cfg.demo.time_scale,
         seed=cfg.demo.seed if args.seed is None else args.seed,
@@ -41,6 +44,7 @@ async def run(args: argparse.Namespace) -> int:
         real_kuksa=args.real_kuksa,
         real_zenoh=args.real_zenoh,
         real_pubsub=args.real_pubsub,
+        vans=args.vans,
     )
     demo = await build_demo(cfg, routes, opts)
     await demo.start()
