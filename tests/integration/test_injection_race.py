@@ -69,7 +69,8 @@ async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path)
     try:
         await wait_until(
             lambda: all(
-                v["speed_kmh"] is not None for v in demo.service.snapshot()["vehicles"].values()
+                v["speed_kmh"] is not None
+                for v in demo.service.views.snapshot()["vehicles"].values()
             )
         )
         injections = await inject_hazards(demo, 20)

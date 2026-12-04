@@ -52,7 +52,8 @@ async def test_req130_hard_brake_to_cloud_and_dashboard_under_2s(tmp_path, mode)
     try:
         await wait_until(
             lambda: all(
-                v["speed_kmh"] is not None for v in demo.service.snapshot()["vehicles"].values()
+                v["speed_kmh"] is not None
+                for v in demo.service.views.snapshot()["vehicles"].values()
             ),
             timeout_s=10.0 if real else 5.0,
         )

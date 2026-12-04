@@ -28,7 +28,9 @@ async def demo(tmp_path):
 
 
 def all_reported(demo):
-    return all(v["odometer_km"] is not None for v in demo.service.snapshot()["vehicles"].values())
+    return all(
+        v["odometer_km"] is not None for v in demo.service.views.snapshot()["vehicles"].values()
+    )
 
 
 def offline_alerts(demo, vid=None, resolved=None):
@@ -46,17 +48,17 @@ async def test_req131_malformed_messages_are_quarantined_and_service_keeps_runni
     for raw in (b"garbage", b'{"kind": "telemetry"}', b"[1, 2]"):
         await pubsub.publish(TELEMETRY_TOPIC, raw)
     await pubsub.publish(HAZARD_TOPIC, b'{"kind": "hazard", "vehicle_id": "veh-99"}')
-    before = demo.service.snapshot()["vehicles"]["veh-01"]["odometer_km"]
+    before = demo.service.views.snapshot()["vehicles"]["veh-01"]["odometer_km"]
     await wait_until(
         lambda: (
             demo.service.rejected >= 4
-            and demo.service.snapshot()["vehicles"]["veh-01"]["odometer_km"] > before
+            and demo.service.views.snapshot()["vehicles"]["veh-01"]["odometer_km"] > before
         )
     )
 
     assert demo.service.rejected == 4
     assert len(demo.storage.quarantine()) == 4
-    assert demo.service.snapshot()["vehicles"]["veh-01"]["odometer_km"] > before
+    assert demo.service.views.snapshot()["vehicles"]["veh-01"]["odometer_km"] > before
 
 
 async def test_req131_silent_van_goes_offline_then_recovers(demo):
@@ -66,12 +68,12 @@ async def test_req131_silent_van_goes_offline_then_recovers(demo):
 
     [alert] = offline_alerts(demo, "veh-03")
     assert 2500 <= alert.opened_ms - stopped_ms <= 3700
-    assert demo.service.snapshot()["vehicles"]["veh-03"]["online"] is False
+    assert demo.service.views.snapshot()["vehicles"]["veh-03"]["online"] is False
     assert offline_alerts(demo, "veh-01") == []
 
     demo.publishers["veh-03"].run_in_background()
     await wait_until(lambda: offline_alerts(demo, "veh-03", resolved=True), timeout_s=3.0)
-    assert demo.service.snapshot()["vehicles"]["veh-03"]["online"] is True
+    assert demo.service.views.snapshot()["vehicles"]["veh-03"]["online"] is True
 
 
 @pytest.mark.parametrize("broker", ["zenoh", "pubsub"])

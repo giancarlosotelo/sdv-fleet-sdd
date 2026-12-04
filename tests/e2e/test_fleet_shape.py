@@ -45,7 +45,7 @@ async def test_req033_route_b_has_most_hazards_per_100km_after_first_trips():
     ticks_per_telemetry = round(TIME_SCALE / DT)  # 1 Hz wall at this time scale
 
     tick = 0
-    while not all(r["trips"] >= 1 for r in service.route_table()):
+    while not all(r["trips"] >= 1 for r in service.views.route_table()):
         for sim, twin, pub in vans:
             await twin.set(state_to_signals(sim.step(DT)))
             if tick % ticks_per_telemetry == 0:
@@ -54,7 +54,7 @@ async def test_req033_route_b_has_most_hazards_per_100km_after_first_trips():
         tick += 1
         assert tick < 200_000, "vans never completed a trip"
 
-    rows = {r["route_id"]: r for r in service.route_table()}
+    rows = {r["route_id"]: r for r in service.views.route_table()}
     assert rows["B"]["highest"], rows
     assert rows["B"]["hazards_per_100km"] > max(
         rows["A"]["hazards_per_100km"], rows["C"]["hazards_per_100km"]
@@ -69,7 +69,7 @@ async def test_req001_extra_config_entry_adds_a_van(tmp_path):
     await demo.start()
     try:
         await wait_until(
-            lambda: demo.service.snapshot()["vehicles"]["veh-04"]["speed_kmh"] is not None
+            lambda: demo.service.views.snapshot()["vehicles"]["veh-04"]["speed_kmh"] is not None
         )
         async with httpx.AsyncClient() as http:
             snapshot = (await http.get(f"http://127.0.0.1:{port}/api/snapshot")).json()

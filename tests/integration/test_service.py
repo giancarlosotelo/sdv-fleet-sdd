@@ -64,7 +64,7 @@ async def env(tmp_path):
     async def listen(event):
         events.append(event)
 
-    service.listen(listen)
+    service.views.listen(listen)
 
     async def send(topic, msg):
         await pubsub.publish(topic, json.dumps(msg).encode())
@@ -77,7 +77,7 @@ async def test_req084_latency_is_receipt_minus_t0(env):
     await send(HAZARD_TOPIC, hazard("veh-02", "harsh_braking", 3, t0=clock.ms - 150))
     await send(HAZARD_TOPIC, hazard("veh-01", "overspeed", 1, t0=clock.ms - 450))
 
-    stats = service.latency()
+    stats = service.views.latency()
 
     assert (stats.count, stats.median_ms, stats.max_ms) == (2, 300, 450)
     assert [a.t1_ms - a.t0_ms for a in storage.alerts()] == [450, 150]
@@ -102,7 +102,7 @@ async def test_req080_malformed_is_dropped_service_keeps_running(env):
     await send(TELEMETRY_TOPIC, telemetry("veh-01", 1, 0.0, 60.0))
 
     assert service.rejected == 1
-    assert service.snapshot()["vehicles"]["veh-01"]["soc_pct"] == 60.0
+    assert service.views.snapshot()["vehicles"]["veh-01"]["soc_pct"] == 60.0
 
 
 async def test_req083_offline_alert_opens_and_resolves(env):
@@ -119,7 +119,7 @@ async def test_req083_offline_alert_opens_and_resolves(env):
         "veh-02",
         "veh-03",
     ]
-    assert service.snapshot()["vehicles"]["veh-01"]["online"] is True
+    assert service.views.snapshot()["vehicles"]["veh-01"]["online"] is True
 
 
 async def test_req082_ack_persists_and_is_broadcast(env):
@@ -144,12 +144,12 @@ async def test_req086_restart_keeps_alerts_and_resolves_open_ones(env, tmp_path)
     pubsub = StandInPubSub()
     restarted = CloudService(CFG, SqliteStorage(tmp_path / "fleet.db"), clock)
     await restarted.start(pubsub)
-    assert restarted.snapshot()["alerts"][0]["acked_ms"] is not None
+    assert restarted.views.snapshot()["alerts"][0]["acked_ms"] is not None
 
     await pubsub.publish(
         HAZARD_TOPIC, json.dumps(hazard("veh-02", "none", 0, t0=clock.ms)).encode()
     )
-    assert restarted.snapshot()["alerts"] == []
+    assert restarted.views.snapshot()["alerts"] == []
 
 
 async def test_req115_route_table_aggregates_completed_trips(env):
@@ -160,7 +160,7 @@ async def test_req115_route_table_aggregates_completed_trips(env):
         storage.add_trip(Trip("veh-02", "B", trip, km, kwh, hazards, hazards / km * 100, 0))
     storage.add_trip(Trip("veh-01", "A", 1, 10.0, 2.5, 1, 10.0, 0))
 
-    rows = {r["route_id"]: r for r in service.route_table()}
+    rows = {r["route_id"]: r for r in service.views.route_table()}
 
     assert (rows["B"]["trips"], rows["B"]["km"], rows["B"]["kwh"], rows["B"]["hazards"]) == (
         2,
@@ -182,7 +182,7 @@ async def test_req080_duplicate_delivery_has_one_effect(env):
     await send(HAZARD_TOPIC, msg)
 
     assert len(storage.alerts()) == 1
-    assert service.latency().count == 1
+    assert service.views.latency().count == 1
 
 
 async def test_req086_restart_resolves_restored_offline_alerts(env, tmp_path):
@@ -198,8 +198,8 @@ async def test_req086_restart_resolves_restored_offline_alerts(env, tmp_path):
     for vid in ("veh-01", "veh-02", "veh-03"):
         await pubsub.publish(TELEMETRY_TOPIC, json.dumps(telemetry(vid, 1, 0.0, 60.0)).encode())
 
-    assert [a for a in restarted.alerts() if a["kind"] == "offline"] == []
-    assert restarted.snapshot()["vehicles"]["veh-01"]["online"] is True
+    assert [a for a in restarted.views.alerts() if a["kind"] == "offline"] == []
+    assert restarted.views.snapshot()["vehicles"]["veh-01"]["online"] is True
 
 
 async def test_req110_failing_listener_does_not_stop_the_others(tmp_path, caplog):
@@ -215,8 +215,8 @@ async def test_req110_failing_listener_does_not_stop_the_others(tmp_path, caplog
     async def listen(event):
         events.append(event)
 
-    service.listen(broken)
-    service.listen(listen)
+    service.views.listen(broken)
+    service.views.listen(listen)
     msg = hazard("veh-02", "harsh_braking", 3, t0=clock.ms)
     await pubsub.publish(HAZARD_TOPIC, json.dumps(msg).encode())
 

@@ -32,7 +32,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="SDV Fleet Monitor")
     hub = Hub()
-    service.listen(hub.broadcast)
+    service.views.listen(hub.broadcast)
     route_list = [
         {
             "id": rid,
@@ -44,7 +44,7 @@ def create_app(
     ]
 
     def snapshot(include_resolved: bool) -> dict[str, Any]:
-        return service.snapshot(include_resolved) | {"routes": route_list}
+        return service.views.snapshot(include_resolved) | {"routes": route_list}
 
     @app.get("/")
     def index() -> FileResponse:
