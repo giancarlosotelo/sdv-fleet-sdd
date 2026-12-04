@@ -1,4 +1,3 @@
-import asyncio
 from pathlib import Path
 
 import httpx
@@ -27,6 +26,14 @@ async def dashboard_page(http):
     return await wait_until(get, timeout_s=5.0, interval_s=0.05)
 
 
+async def reported_snapshot(http):
+    """The dashboard snapshot once every van has reported, else None."""
+    snapshot = (await http.get("/api/snapshot")).json()
+    return (
+        snapshot if all(v["speed_kmh"] is not None for v in snapshot["vehicles"].values()) else None
+    )
+
+
 async def test_req120_demo_starts_serves_dashboard_and_vans_report(tmp_path):
     port = free_port()
     demo = await build_demo(
@@ -36,8 +43,7 @@ async def test_req120_demo_starts_serves_dashboard_and_vans_report(tmp_path):
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
             page = await dashboard_page(http)
-            await asyncio.sleep(1.5)
-            snapshot = (await http.get("/api/snapshot")).json()
+            snapshot = await wait_until(lambda: reported_snapshot(http))
     finally:
         await demo.stop()
 
@@ -65,7 +71,7 @@ async def test_req120_capture_writes_received_messages(tmp_path):
         CFG, ROUTES, DemoOptions(port=free_port(), db=tmp_path / "f.db", capture=capture)
     )
     await demo.start()
-    await asyncio.sleep(1.5)
+    await wait_until(lambda: len(capture.read_text().splitlines()) >= 3)
     await demo.stop()
 
     lines = capture.read_text().splitlines()

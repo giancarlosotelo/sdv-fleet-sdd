@@ -1,4 +1,3 @@
-import asyncio
 from dataclasses import replace
 from pathlib import Path
 
@@ -23,9 +22,13 @@ ROUTES = {rid: fixture_polyline(rid) for rid in CFG.routes}
 async def demo(tmp_path):
     demo = await build_demo(FAST, ROUTES, DemoOptions(port=free_port(), db=tmp_path / "f.db"))
     await demo.start()
-    await asyncio.sleep(1.2)
+    await wait_until(lambda: all_reported(demo))
     yield demo
     await demo.stop()
+
+
+def all_reported(demo):
+    return all(v["odometer_km"] is not None for v in demo.service.snapshot()["vehicles"].values())
 
 
 def offline_alerts(demo, vid=None, resolved=None):
@@ -44,7 +47,12 @@ async def test_req131_malformed_messages_are_quarantined_and_service_keeps_runni
         await pubsub.publish(TELEMETRY_TOPIC, raw)
     await pubsub.publish(HAZARD_TOPIC, b'{"kind": "hazard", "vehicle_id": "veh-99"}')
     before = demo.service.snapshot()["vehicles"]["veh-01"]["odometer_km"]
-    await asyncio.sleep(1.5)
+    await wait_until(
+        lambda: (
+            demo.service.rejected >= 4
+            and demo.service.snapshot()["vehicles"]["veh-01"]["odometer_km"] > before
+        )
+    )
 
     assert demo.service.rejected == 4
     assert len(demo.storage.quarantine()) == 4
@@ -54,7 +62,7 @@ async def test_req131_malformed_messages_are_quarantined_and_service_keeps_runni
 async def test_req131_silent_van_goes_offline_then_recovers(demo):
     await demo.publishers["veh-03"].stop()
     stopped_ms = demo.clock.now_ms()
-    await asyncio.sleep(4.0)
+    await wait_until(lambda: offline_alerts(demo, "veh-03"), timeout_s=6.0)
 
     [alert] = offline_alerts(demo, "veh-03")
     assert 2500 <= alert.opened_ms - stopped_ms <= 3700
@@ -62,8 +70,7 @@ async def test_req131_silent_van_goes_offline_then_recovers(demo):
     assert offline_alerts(demo, "veh-01") == []
 
     demo.publishers["veh-03"].run_in_background()
-    await asyncio.sleep(1.5)
-    assert offline_alerts(demo, "veh-03", resolved=True)
+    await wait_until(lambda: offline_alerts(demo, "veh-03", resolved=True), timeout_s=3.0)
     assert demo.service.snapshot()["vehicles"]["veh-03"]["online"] is True
 
 
@@ -71,7 +78,7 @@ async def test_req131_silent_van_goes_offline_then_recovers(demo):
 async def test_req131_broker_outage_buffers_then_drains(demo, broker):
     target = demo.vehicle_zenoh if broker == "zenoh" else demo.service_pubsub
     target.up = False
-    await asyncio.sleep(4.5)
+    await wait_until(lambda: len(offline_alerts(demo)) >= 3, timeout_s=8.0)
     during = offline_alerts(demo)
     target.up = True
     outboxes = [p.outbox for p in demo.publishers.values()] + [demo.bridge.outbox]

@@ -1,4 +1,3 @@
-import asyncio
 import random
 from pathlib import Path
 
@@ -20,6 +19,7 @@ from fleet.vehicle.twin import InMemoryTwin
 from tests.harness.clock import FakeClock
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,7 +68,9 @@ async def test_req001_extra_config_entry_adds_a_van(tmp_path):
     demo = await build_demo(cfg, routes, DemoOptions(port=port, db=tmp_path / "f.db"))
     await demo.start()
     try:
-        await asyncio.sleep(1.5)
+        await wait_until(
+            lambda: demo.service.snapshot()["vehicles"]["veh-04"]["speed_kmh"] is not None
+        )
         async with httpx.AsyncClient() as http:
             snapshot = (await http.get(f"http://127.0.0.1:{port}/api/snapshot")).json()
     finally:
