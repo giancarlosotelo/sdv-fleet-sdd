@@ -54,13 +54,14 @@ On Windows, use `.venv\Scripts\` instead of `.venv/bin/`. Tests marked `real` ne
 - Keep explanations short and high level.
 - No change that needs cloud or database access we don't have. If one does, add a local fallback (for example a local SQLite file).
 - Don't touch the DevOps files (`Jenkinsfile`, `deploy/`, `specs/v2-devops-plan.md`) outside a `devops-delivery` change.
-- Each skill folder has a `*-before-after.pptx` for the report. If a change ends up different from its slide, say so.
+- The before/after slides for the report are in `report/book-skills-before-after.pptx` (one or more slides per skill). If a change ends up different from its slide, say so.
 
 ## Where things go
 
 | What | Where |
 |---|---|
-| Skills, their check scripts and before/after slides | `.claude/skills/<skill>/` |
+| Skills and their check scripts | `.claude/skills/<skill>/` |
+| Report material (before/after slides) | `report/` |
 | Specs and plans | `specs/` |
 | Development measurements (time, tokens, defects, rework), one row per step | `measurements/dev-log.csv` |
 
