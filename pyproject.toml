@@ -12,6 +12,8 @@ dependencies = [
     "httpx==0.28.1",
     "fastapi==0.162.5",
     "uvicorn[standard]==0.54.0",
+    # 1.46.0 (2026-12-04) changed get_logger(); fastapi 0.162.5's telemetry then fails every request.
+    "opentelemetry-api<1.46",
 ]
 
 [project.optional-dependencies]
