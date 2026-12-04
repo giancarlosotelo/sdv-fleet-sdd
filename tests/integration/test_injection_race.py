@@ -14,6 +14,7 @@ from fleet.vehicle import signals
 from fleet.vehicle.twin import InMemoryTwin
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin
 CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
@@ -64,10 +65,17 @@ async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path,
     demo = await build_demo(CFG, ROUTES, opts)
     await demo.start()
     try:
-        await asyncio.sleep(1.0)
+        await wait_until(
+            lambda: all(
+                v["speed_kmh"] is not None for v in demo.service.snapshot()["vehicles"].values()
+            )
+        )
         injections = await inject_hazards(demo, 20)
-        await asyncio.sleep(1.0)
-        report = latency_report(demo, injections)
+        # Read the report once, after all alerts are in: one consistent snapshot (rule 3).
+        report = await wait_until(
+            lambda: (r := latency_report(demo, injections)).injected_alerts == 20 and r,
+            describe=lambda: latency_report(demo, injections).text,
+        )
     finally:
         await demo.stop()
 
