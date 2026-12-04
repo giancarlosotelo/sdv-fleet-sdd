@@ -33,6 +33,22 @@ class VanState:
     trip: int
 
 
+@dataclass
+class InjectedBrake:
+    """A brake written through the simulator (REQ-121 AC2): at least left_s of sim time, and
+    while held, until release() so a detector that reads it late still reads it."""
+
+    decel_ms2: float
+    left_s: float
+    held: bool = False
+
+    def active(self) -> bool:
+        return self.left_s > 1e-9 or self.held
+
+    def release(self) -> None:
+        self.held = False
+
+
 @dataclass(frozen=True)
 class _Stop:
     at_m: float
@@ -76,7 +92,7 @@ class Simulator:
         self._traction_left = 0.0
         self._charging_now = False
         self._needs_charge = False
-        self._inject_decel, self._inject_left = 0.0, 0.0
+        self._brake = InjectedBrake(0.0, 0.0)
         self._plan_trip()
 
     def _plan_trip(self) -> None:
@@ -139,13 +155,17 @@ class Simulator:
             trip=self._trip,
         )
 
-    def inject_brake(self, decel_ms2: float, hold_s: float) -> None:
-        """Hard brake for hold_s of sim time; held so a lagging detector subscription still reads it (REQ-121)."""
-        self._inject_decel, self._inject_left = decel_ms2, hold_s
+    def inject_brake(
+        self, decel_ms2: float, hold_s: float, until_released: bool = False
+    ) -> InjectedBrake:
+        """Hard brake for at least hold_s of sim time; if until_released, also until the returned
+        brake is released. Held so a lagging detector subscription still reads it (REQ-121)."""
+        self._brake = InjectedBrake(decel_ms2, hold_s, until_released)
+        return self._brake
 
     def step(self, dt: float) -> VanState:
         self._t += dt
-        if self._inject_left > 1e-9:
+        if self._brake.active():
             self._brake_injected(dt)
         elif self._charging_now:
             self._charge(dt)
@@ -161,10 +181,10 @@ class Simulator:
         return self._state()
 
     def _brake_injected(self, dt: float) -> None:
-        self._inject_left -= dt
-        v_new = max(self._v - self._inject_decel * dt, 0.0)
+        self._brake.left_s -= dt
+        v_new = max(self._v - self._brake.decel_ms2 * dt, 0.0)
         ds = min((self._v + v_new) / 2 * dt, max(self._loop_m - 1e-6 - self._s, 0.0))
-        self._v, self._accel = v_new, -self._inject_decel
+        self._v, self._accel = v_new, -self._brake.decel_ms2
         self._s += ds
         self._odometer_m += ds
         self._drain(ds, dt)
