@@ -15,7 +15,7 @@ This skill changes how the code is built, tested, shipped and run. It does not c
 - **Small enablement changes in `src/`:** only to make the existing code deployable (read a host, port or project id from an environment variable, or add a flag that turns a part off). Each one must:
   - keep the current default, so local runs and existing tests behave exactly as before;
   - be a few lines, with no new behavior, dependency or module;
-  - be written first as an acceptance criterion under the deploy requirement, then as a failing test, then as code (the `tdd` loop).
+  - be written first as an acceptance criterion under the deploy requirement, then as a failing test, then as code (test first).
   Example already in place: `FLEET_PUBSUB_PROJECT` selects a real Pub/Sub project (REQ-143 AC1); `fleet-demo --no-vans` runs the cloud side alone (REQ-143 AC2).
 - **Not allowed:** new features, new sinks or runners (for example a Dataflow runner or a BigQuery sink), changes to `contracts/` or `config/`, and any test change other than adding the enablement tests. If a deployment needs one of these, STOP. Write it as a request for the developers, with the file, the reason and the requirement it affects, and design around it until it lands.
 
