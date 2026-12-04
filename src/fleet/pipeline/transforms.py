@@ -7,8 +7,8 @@ from typing import Any
 import apache_beam as beam
 
 from contracts import Invalid, validate
-from fleet.cloud.storage import Alert, SqliteStorage
 from fleet.config import FleetConfig
+from fleet.pipeline.storage import HazardRow, PipelineStorage
 
 VALID = "valid"
 QUARANTINE = "quarantine"
@@ -87,7 +87,7 @@ class WriteFn(beam.DoFn):
         self._db = db
 
     def setup(self):
-        self._storage = SqliteStorage(self._db)
+        self._storage = PipelineStorage(self._db)
 
     def teardown(self):
         self._storage.close()
@@ -97,8 +97,8 @@ class WriteFn(beam.DoFn):
             core = {k: v for k, v in msg.items() if k not in ("vehicle_name", "route_id")}
             self._storage.add_telemetry(core, msg["vehicle_name"], msg["route_id"])
         elif msg["hazard_type"] != "none":
-            self._storage.save_alert(
-                Alert(
+            self._storage.save_hazard(
+                HazardRow(
                     id=msg["msg_id"],
                     vehicle_id=msg["vehicle_id"],
                     kind="hazard",
@@ -109,9 +109,6 @@ class WriteFn(beam.DoFn):
                     lat=msg["lat"],
                     lon=msg["lon"],
                     opened_ms=msg["received_ms"],
-                    resolved_ms=None,
-                    acked_ms=None,
-                    trip=None,
                 )
             )
 
