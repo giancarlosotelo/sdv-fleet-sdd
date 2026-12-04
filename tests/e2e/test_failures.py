@@ -9,6 +9,7 @@ from fleet.config import load_config
 from fleet.demo.wiring import DemoOptions, build_demo
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin
 CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
@@ -74,10 +75,12 @@ async def test_req131_broker_outage_buffers_then_drains(demo, broker):
     during = offline_alerts(demo)
     target.up = True
     outboxes = [p.outbox for p in demo.publishers.values()] + [demo.bridge.outbox]
-    for _ in range(100):  # retry backoff tops out at 8 s
-        await asyncio.sleep(0.1)
-        if all(o.pending == 0 for o in outboxes) and not offline_alerts(demo, resolved=False):
-            break
+    # retry backoff tops out at 8 s
+    await wait_until(
+        lambda: all(o.pending == 0 for o in outboxes) and not offline_alerts(demo, resolved=False),
+        timeout_s=10.0,
+        interval_s=0.1,
+    )
 
     assert len(during) == 3
     assert all(o.pending == 0 for o in outboxes)

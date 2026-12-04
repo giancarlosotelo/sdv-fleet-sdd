@@ -9,6 +9,7 @@ from fleet.transport.pubsub import StandInPubSub
 from fleet.transport.zenoh import StandInZenoh
 from tests.harness.clock import FakeClock
 from tests.harness.real import require_service
+from tests.harness.wait import wait_until
 
 BACKENDS = [
     pytest.param("standin", marks=pytest.mark.standin),
@@ -51,14 +52,6 @@ def collector():
     return got, handler
 
 
-async def until(check, timeout_s=5.0):
-    for _ in range(int(timeout_s / 0.02)):
-        if check():
-            break
-        await asyncio.sleep(0.02)
-    await asyncio.sleep(0.2)  # let any unexpected extra delivery arrive
-
-
 async def test_req071_zenoh_wildcard_subscription_gets_matching_keys(zenoh):
     got, handler = collector()
     await zenoh.subscribe("fleet/*/hazard", handler)
@@ -67,7 +60,8 @@ async def test_req071_zenoh_wildcard_subscription_gets_matching_keys(zenoh):
     await zenoh.put(hazard_key("veh-01"), b"h1")
     await zenoh.put(telemetry_key("veh-01"), b"t1")
     await zenoh.put(hazard_key("veh-02"), b"h2")
-    await until(lambda: len(got) >= 2)
+    await wait_until(lambda: len(got) >= 2)
+    await asyncio.sleep(0.2)  # quiet period: no unexpected extra delivery
 
     assert got == [("fleet/veh-01/hazard", b"h1"), ("fleet/veh-02/hazard", b"h2")]
 
@@ -78,7 +72,8 @@ async def test_req073_pubsub_delivers_per_topic(pubsub):
 
     await pubsub.publish(HAZARD_TOPIC, b"h")
     await pubsub.publish(TELEMETRY_TOPIC, b"t")
-    await until(lambda: got)
+    await wait_until(lambda: got)
+    await asyncio.sleep(0.2)  # quiet period: no unexpected extra delivery
 
     assert got == [(b"h",)]
 
@@ -95,7 +90,8 @@ async def test_req073_bridge_forwards_body_unchanged(zenoh, pubsub):
 
     await zenoh.put(telemetry_key("veh-03"), body)
     await zenoh.put(hazard_key("veh-03"), b"hz")
-    await until(lambda: telemetry and hazards)
+    await wait_until(lambda: telemetry and hazards)
+    await asyncio.sleep(0.2)  # quiet period: no unexpected extra delivery
     await bridge.stop()
 
     assert telemetry == [(body,)]

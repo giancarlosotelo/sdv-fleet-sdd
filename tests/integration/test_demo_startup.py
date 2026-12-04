@@ -8,10 +8,23 @@ from fleet.config import load_config
 from fleet.demo.wiring import DemoOptions, build_demo
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin
 CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
 ROUTES = {rid: fixture_polyline(rid) for rid in CFG.routes}
+
+
+async def dashboard_page(http):
+    """The dashboard's page, once the server answers."""
+
+    async def get():
+        try:
+            return await http.get("/")
+        except httpx.ConnectError:
+            return None
+
+    return await wait_until(get, timeout_s=5.0, interval_s=0.05)
 
 
 async def test_req120_demo_starts_serves_dashboard_and_vans_report(tmp_path):
@@ -22,12 +35,7 @@ async def test_req120_demo_starts_serves_dashboard_and_vans_report(tmp_path):
     await demo.start()
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
-            for _ in range(100):
-                try:
-                    page = await http.get("/")
-                    break
-                except httpx.ConnectError:
-                    await asyncio.sleep(0.05)
+            page = await dashboard_page(http)
             await asyncio.sleep(1.5)
             snapshot = (await http.get("/api/snapshot")).json()
     finally:
@@ -43,12 +51,7 @@ async def test_req143_no_vans_serves_the_dashboard_without_vehicles(tmp_path):
     await demo.start()
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
-            for _ in range(100):
-                try:
-                    page = await http.get("/")
-                    break
-                except httpx.ConnectError:
-                    await asyncio.sleep(0.05)
+            page = await dashboard_page(http)
     finally:
         await demo.stop()
 
