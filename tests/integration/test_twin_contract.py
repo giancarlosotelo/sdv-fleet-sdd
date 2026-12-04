@@ -6,6 +6,7 @@ import pytest
 from fleet.vehicle import signals
 from fleet.vehicle.twin import InMemoryTwin, UnknownSignal
 from tests.harness.real import require_service
+from tests.harness.wait import wait_until
 
 
 @pytest.fixture(
@@ -24,13 +25,6 @@ async def twin(request):
     twin = await KuksaTwin.connect(port=KuksaTwin.BASE_PORT)
     yield twin
     await twin.close()
-
-
-async def eventually(check, timeout_s=2.0):
-    for _ in range(int(timeout_s / 0.02)):
-        if check():
-            return
-        await asyncio.sleep(0.02)
 
 
 async def test_req040_set_then_get(twin):
@@ -53,7 +47,7 @@ async def test_req040_subscriber_sees_only_its_paths(twin):
     await twin.subscribe([signals.SPEED], on_change)
     await twin.set({signals.SPEED: speed, signals.SOC: random.uniform(1, 99)})
     await twin.set({signals.SOC: random.uniform(1, 99)})
-    await eventually(lambda: seen)
+    await wait_until(lambda: seen, timeout_s=2.0)
     await asyncio.sleep(0.1)
 
     assert len(seen) == 1 and list(seen[0]) == [signals.SPEED]
@@ -75,10 +69,29 @@ async def test_req040_each_changed_signal_is_its_own_update(twin):
     await twin.subscribe([signals.HAZARD_TYPE, signals.HAZARD_SEVERITY], on_change)
     severity = random.randint(1, 3)
     await twin.set({signals.HAZARD_TYPE: "overheat", signals.HAZARD_SEVERITY: severity})
-    await eventually(lambda: len(seen) >= 2)
+    await wait_until(lambda: len(seen) >= 2, timeout_s=2.0)
     await asyncio.sleep(0.1)
 
     assert sorted(seen, key=lambda v: next(iter(v))) == [
         {signals.HAZARD_SEVERITY: severity},
         {signals.HAZARD_TYPE: "overheat"},
     ]
+
+
+async def test_req074_failing_subscriber_does_not_end_subscription(twin, caplog):
+    """Design patterns rule 2: one failing observer must not stop the next update."""
+    seen = []
+    first, second = round(random.uniform(1, 49), 3), round(random.uniform(50, 99), 3)
+
+    async def on_change(values):
+        seen.append(values[signals.SPEED])
+        if len(seen) == 1:
+            raise ValueError("bad update")
+
+    await twin.subscribe([signals.SPEED], on_change)
+    await twin.set({signals.SPEED: first})
+    await twin.set({signals.SPEED: second})
+    await wait_until(lambda: len(seen) >= 2, timeout_s=2.0)
+
+    assert seen == [pytest.approx(first), pytest.approx(second)]
+    assert "bad update" in caplog.text

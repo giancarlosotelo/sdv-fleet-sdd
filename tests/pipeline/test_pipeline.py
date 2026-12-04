@@ -6,9 +6,9 @@ from apache_beam.runners.portability.fn_api_runner import FnApiRunner
 from apache_beam.testing.test_pipeline import TestPipeline
 from apache_beam.testing.util import assert_that, equal_to
 
-from fleet.cloud.storage import SqliteStorage
 from fleet.config import load_config
 from fleet.pipeline.__main__ import run
+from fleet.pipeline.storage import PipelineStorage
 from fleet.pipeline.transforms import QUARANTINE, VALID, EnrichFn, ValidateFn, read_records
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,9 +69,9 @@ def test_req100_samples_produce_exact_rows(tmp_path):
 
     run(SAMPLES, db, ROOT / "config" / "fleet.yaml")
 
-    storage = SqliteStorage(db)
+    storage = PipelineStorage(db)
     telemetry = storage.telemetry()
-    alerts = storage.alerts(include_resolved=True)
+    alerts = storage.hazards()
     quarantine = storage.quarantine()
     assert sorted((t["vehicle_id"], t["vehicle_name"], t["route_id"]) for t in telemetry) == [
         ("veh-01", "Van 01", "A"),

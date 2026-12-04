@@ -1,8 +1,10 @@
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from fleet.transport import TransportUnavailable
 
+log = logging.getLogger(__name__)
 MessageHandler = Callable[[bytes], Awaitable[None]]
 
 
@@ -22,7 +24,10 @@ class StandInPubSub:
         if not self.up:
             raise TransportUnavailable("stand-in pubsub is down")
         for handler in self._subs.get(topic, []):
-            await handler(data)
+            try:
+                await handler(data)
+            except Exception:  # one failing subscriber must not stop the others (like real Pub/Sub)
+                log.exception("pubsub subscriber failed on %s", topic)
 
     async def subscribe(self, topic: str, handler: MessageHandler) -> None:
         self._subs.setdefault(topic, []).append(handler)

@@ -99,7 +99,7 @@ def test_req114_latency_panel_values_equal_service_stats(client):
     client.portal.call(client.service.handle, json.dumps(HAZARD).encode())
 
     panel = client.get("/api/snapshot").json()["latency"]
-    stats = client.service.latency()
+    stats = client.service.views.latency()
 
     assert (panel["median_ms"], panel["p95_ms"], panel["max_ms"]) == (
         stats.median_ms,

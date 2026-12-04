@@ -1,4 +1,3 @@
-import asyncio
 from pathlib import Path
 
 import httpx
@@ -8,10 +7,31 @@ from fleet.config import load_config
 from fleet.demo.wiring import DemoOptions, build_demo
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin
 CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
 ROUTES = {rid: fixture_polyline(rid) for rid in CFG.routes}
+
+
+async def dashboard_page(http):
+    """The dashboard's page, once the server answers."""
+
+    async def get():
+        try:
+            return await http.get("/")
+        except httpx.ConnectError:
+            return None
+
+    return await wait_until(get, timeout_s=5.0, interval_s=0.05)
+
+
+async def reported_snapshot(http):
+    """The dashboard snapshot once every van has reported, else None."""
+    snapshot = (await http.get("/api/snapshot")).json()
+    return (
+        snapshot if all(v["speed_kmh"] is not None for v in snapshot["vehicles"].values()) else None
+    )
 
 
 async def test_req120_demo_starts_serves_dashboard_and_vans_report(tmp_path):
@@ -22,14 +42,8 @@ async def test_req120_demo_starts_serves_dashboard_and_vans_report(tmp_path):
     await demo.start()
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
-            for _ in range(100):
-                try:
-                    page = await http.get("/")
-                    break
-                except httpx.ConnectError:
-                    await asyncio.sleep(0.05)
-            await asyncio.sleep(1.5)
-            snapshot = (await http.get("/api/snapshot")).json()
+            page = await dashboard_page(http)
+            snapshot = await wait_until(lambda: reported_snapshot(http))
     finally:
         await demo.stop()
 
@@ -43,12 +57,7 @@ async def test_req143_no_vans_serves_the_dashboard_without_vehicles(tmp_path):
     await demo.start()
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as http:
-            for _ in range(100):
-                try:
-                    page = await http.get("/")
-                    break
-                except httpx.ConnectError:
-                    await asyncio.sleep(0.05)
+            page = await dashboard_page(http)
     finally:
         await demo.stop()
 
@@ -62,7 +71,7 @@ async def test_req120_capture_writes_received_messages(tmp_path):
         CFG, ROUTES, DemoOptions(port=free_port(), db=tmp_path / "f.db", capture=capture)
     )
     await demo.start()
-    await asyncio.sleep(1.5)
+    await wait_until(lambda: len(capture.read_text().splitlines()) >= 3)
     await demo.stop()
 
     lines = capture.read_text().splitlines()

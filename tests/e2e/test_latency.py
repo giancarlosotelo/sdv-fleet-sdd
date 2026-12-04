@@ -8,10 +8,11 @@ import websockets
 from fleet.config import load_config
 from fleet.demo.inject import inject_hazards
 from fleet.demo.report import latency_report
-from fleet.demo.wiring import DemoOptions, build_demo
+from fleet.demo.wiring import DemoOptions, RealAdapters, StandInAdapters, build_demo
 from tests.harness.real import require_service
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
 ROUTES = {rid: fixture_polyline(rid) for rid in CFG.routes}
@@ -42,15 +43,20 @@ async def test_req130_hard_brake_to_cloud_and_dashboard_under_2s(tmp_path, mode)
         port=port,
         time_scale=10.0,
         db=tmp_path / "f.db",
-        real_kuksa=real,
-        real_zenoh=real,
-        real_pubsub=real,
     )
-    demo = await build_demo(CFG, ROUTES, opts)
+    demo = await build_demo(
+        CFG, ROUTES, opts, adapters=RealAdapters() if real else StandInAdapters()
+    )
     await demo.start()
     client_latencies = []
     try:
-        await asyncio.sleep(3.0 if real else 1.0)
+        await wait_until(
+            lambda: all(
+                v["speed_kmh"] is not None
+                for v in demo.service.views.snapshot()["vehicles"].values()
+            ),
+            timeout_s=10.0 if real else 5.0,
+        )
         async with websockets.connect(f"ws://127.0.0.1:{port}/ws") as ws:
             await ws.recv()
 
@@ -63,7 +69,15 @@ async def test_req130_hard_brake_to_cloud_and_dashboard_under_2s(tmp_path, mode)
 
             watcher = asyncio.create_task(watch())
             injections = await inject_hazards(demo, N)
-            await asyncio.sleep(1.0)
+            await wait_until(
+                lambda: (
+                    latency_report(demo, injections).injected_alerts == N
+                    and len(client_latencies) >= N
+                ),
+                describe=lambda: (
+                    f"{latency_report(demo, injections).text}, client saw {len(client_latencies)}"
+                ),
+            )
             watcher.cancel()
         report = latency_report(demo, injections)
     finally:

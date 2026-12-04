@@ -6,14 +6,14 @@ from pathlib import Path
 import pytest
 
 from fleet.config import load_config
-from fleet.demo import wiring
 from fleet.demo.inject import inject_hazards
 from fleet.demo.report import latency_report
-from fleet.demo.wiring import DemoOptions, build_demo
+from fleet.demo.wiring import DemoOptions, StandInAdapters, build_demo
 from fleet.vehicle import signals
 from fleet.vehicle.twin import InMemoryTwin
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin
 CFG = load_config(Path(__file__).resolve().parents[2] / "config" / "fleet.yaml")
@@ -55,19 +55,35 @@ class LaggingTwin(InMemoryTwin):
             task.cancel()
 
 
-async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path, monkeypatch):
-    async def lagging_twin(opts, index):
+class LaggingAdapters(StandInAdapters):
+    """Stand-ins, except each van's twin lags like a busy Kuksa subscriber."""
+
+    async def twin(self, index):
         return LaggingTwin()
 
-    monkeypatch.setattr(wiring, "_twin", lagging_twin)
+
+async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path):
     opts = DemoOptions(port=free_port(), time_scale=10.0, db=tmp_path / "f.db")
-    demo = await build_demo(CFG, ROUTES, opts)
+    demo = await build_demo(CFG, ROUTES, opts, adapters=LaggingAdapters())
     await demo.start()
     try:
-        await asyncio.sleep(1.0)
+        # Start braking only once the demo is fully up: the dashboard server shares this event
+        # loop, and its startup can stall the simulators long enough to swallow a brake.
+        await wait_until(
+            lambda: (
+                demo.server.started
+                and all(
+                    v["speed_kmh"] is not None
+                    for v in demo.service.views.snapshot()["vehicles"].values()
+                )
+            )
+        )
         injections = await inject_hazards(demo, 20)
-        await asyncio.sleep(1.0)
-        report = latency_report(demo, injections)
+        # Read the report once, after all alerts are in: one consistent snapshot (rule 3).
+        report = await wait_until(
+            lambda: (r := latency_report(demo, injections)).injected_alerts == 20 and r,
+            describe=lambda: latency_report(demo, injections).text,
+        )
     finally:
         await demo.stop()
 

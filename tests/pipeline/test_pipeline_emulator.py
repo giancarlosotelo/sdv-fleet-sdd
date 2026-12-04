@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from fleet.cloud.storage import SqliteStorage
 from fleet.pipeline.__main__ import run_records
+from fleet.pipeline.storage import PipelineStorage
 from fleet.pipeline.transforms import read_pubsub
 from tests.harness.real import require_service
 
@@ -34,8 +34,8 @@ def test_req100_pipeline_reads_from_pubsub_emulator(tmp_path):
     records = read_pubsub(subscription)
     run_records(records, tmp_path / "p.db", ROOT / "config" / "fleet.yaml")
 
-    storage = SqliteStorage(tmp_path / "p.db")
+    storage = PipelineStorage(tmp_path / "p.db")
     assert len(records) == len(files)
     assert len(storage.telemetry()) == 2
-    assert [a.hazard_type for a in storage.alerts(include_resolved=True)] == ["harsh_braking"]
+    assert [a.hazard_type for a in storage.hazards()] == ["harsh_braking"]
     assert len(storage.quarantine()) == 1

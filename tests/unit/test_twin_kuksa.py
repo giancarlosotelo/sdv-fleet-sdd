@@ -6,6 +6,7 @@ from kuksa_client.grpc import Datapoint
 
 from fleet.vehicle import signals
 from fleet.vehicle.twin_kuksa import KuksaTwin
+from tests.harness.wait import wait_until
 
 pytestmark = pytest.mark.standin  # real adapter logic against a fake gRPC client
 
@@ -42,10 +43,7 @@ async def test_req074_subscription_resumes_after_stream_breaks():
         seen.append(values[signals.SPEED])
 
     await twin.subscribe([signals.SPEED], on_change)
-    for _ in range(100):
-        if len(seen) == 2:
-            break
-        await asyncio.sleep(0.01)
+    await wait_until(lambda: len(seen) == 2, timeout_s=1.0, interval_s=0.01)
     await twin.close()
 
     assert seen == [10.0, 20.0]
@@ -61,10 +59,7 @@ async def test_req074_failing_callback_does_not_end_subscription(caplog):
             raise ConnectionError("downstream write failed")
 
     await twin.subscribe([signals.SPEED], on_change)
-    for _ in range(100):
-        if len(seen) == 2:
-            break
-        await asyncio.sleep(0.01)
+    await wait_until(lambda: len(seen) == 2, timeout_s=1.0, interval_s=0.01)
     await twin.close()
 
     assert seen == [1.0, 2.0]
@@ -80,10 +75,7 @@ async def test_req074_value_written_during_reconnect_is_delivered():
         seen.append(values[signals.SPEED])
 
     await twin.subscribe([signals.SPEED], on_change)
-    for _ in range(100):
-        if len(seen) == 3:
-            break
-        await asyncio.sleep(0.01)
+    await wait_until(lambda: len(seen) == 3, timeout_s=1.0, interval_s=0.01)
     await twin.close()
 
     assert seen == [10.0, 15.0, 20.0]

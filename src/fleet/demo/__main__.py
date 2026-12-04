@@ -6,7 +6,14 @@ from pathlib import Path
 from fleet.config import load_config
 from fleet.demo.inject import inject_hazards
 from fleet.demo.report import latency_report
-from fleet.demo.wiring import DemoOptions, build_demo
+from fleet.demo.wiring import (
+    Adapters,
+    DemoOptions,
+    MixedAdapters,
+    RealAdapters,
+    StandInAdapters,
+    build_demo,
+)
 from fleet.routes.cache import RouteUnavailable, load_route
 
 WARM_UP_S = 2.0
@@ -28,6 +35,16 @@ def parse(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def adapters_for(args: argparse.Namespace) -> Adapters:
+    """Each --real-* flag swaps only its own adapter for the real service."""
+    real, standin = RealAdapters(), StandInAdapters()
+    return MixedAdapters(
+        twins=real if args.real_kuksa else standin,
+        zenohs=real if args.real_zenoh else standin,
+        pubsubs=real if args.real_pubsub else standin,
+    )
+
+
 async def run(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     try:
@@ -41,12 +58,9 @@ async def run(args: argparse.Namespace) -> int:
         time_scale=args.time_scale or cfg.demo.time_scale,
         seed=cfg.demo.seed if args.seed is None else args.seed,
         capture=args.capture,
-        real_kuksa=args.real_kuksa,
-        real_zenoh=args.real_zenoh,
-        real_pubsub=args.real_pubsub,
         vans=args.vans,
     )
-    demo = await build_demo(cfg, routes, opts)
+    demo = await build_demo(cfg, routes, opts, adapters=adapters_for(args))
     await demo.start()
     print(f"dashboard: http://127.0.0.1:{opts.port}", flush=True)
     if not args.inject_hazards:
