@@ -76,3 +76,22 @@ async def test_req040_each_changed_signal_is_its_own_update(twin):
         {signals.HAZARD_SEVERITY: severity},
         {signals.HAZARD_TYPE: "overheat"},
     ]
+
+
+async def test_req074_failing_subscriber_does_not_end_subscription(twin, caplog):
+    """Design patterns rule 2: one failing observer must not stop the next update."""
+    seen = []
+    first, second = round(random.uniform(1, 49), 3), round(random.uniform(50, 99), 3)
+
+    async def on_change(values):
+        seen.append(values[signals.SPEED])
+        if len(seen) == 1:
+            raise ValueError("bad update")
+
+    await twin.subscribe([signals.SPEED], on_change)
+    await twin.set({signals.SPEED: first})
+    await twin.set({signals.SPEED: second})
+    await wait_until(lambda: len(seen) >= 2, timeout_s=2.0)
+
+    assert seen == [pytest.approx(first), pytest.approx(second)]
+    assert "bad update" in caplog.text

@@ -199,3 +199,25 @@ async def test_req086_restart_resolves_restored_offline_alerts(env, tmp_path):
 
     assert [a for a in restarted.alerts() if a["kind"] == "offline"] == []
     assert restarted.snapshot()["vehicles"]["veh-01"]["online"] is True
+
+
+async def test_req110_failing_listener_does_not_stop_the_others(tmp_path, caplog):
+    """Design patterns rule 2: a broken dashboard client must not stop the next listener."""
+    clock, pubsub = FakeClock(start_ms=1_000_000), StandInPubSub()
+    service = CloudService(CFG, SqliteStorage(tmp_path / "fleet.db"), clock)
+    await service.start(pubsub)
+    events = []
+
+    async def broken(event):
+        raise ConnectionError("websocket gone")
+
+    async def listen(event):
+        events.append(event)
+
+    service.listen(broken)
+    service.listen(listen)
+    msg = hazard("veh-02", "harsh_braking", 3, t0=clock.ms)
+    await pubsub.publish(HAZARD_TOPIC, json.dumps(msg).encode())
+
+    assert [e["type"] for e in events] == ["alert", "latency"]
+    assert "websocket gone" in caplog.text

@@ -122,3 +122,39 @@ async def test_req074_standin_can_be_taken_down():
 
     with pytest.raises(TransportUnavailable):
         await zenoh.put("fleet/veh-01/telemetry", b"x")
+
+
+async def test_req074_zenoh_failing_subscriber_does_not_end_subscription(zenoh, caplog):
+    """Design patterns rule 2: with RealZenoh, messages after a failing one never arrived."""
+    got = []
+
+    async def handler(key, payload):
+        got.append((key, payload))
+        if payload == b"1":
+            raise ValueError("bad message")
+
+    await zenoh.subscribe("fleet/*/hazard", handler)
+    await wait_subscribed(zenoh, hazard_key("veh-probe"), got)
+    for payload in (b"1", b"2", b"3"):
+        await zenoh.put(hazard_key("veh-01"), payload)
+    await wait_until(lambda: len(without_probes(got)) >= 3)
+
+    assert [p for _, p in without_probes(got)] == [b"1", b"2", b"3"]
+    assert "bad message" in caplog.text
+
+
+async def test_req074_pubsub_failing_subscriber_does_not_end_subscription(pubsub, caplog):
+    got = []
+
+    async def handler(data):
+        got.append(data)
+        if data == b"1":
+            raise ValueError("bad message")
+
+    await pubsub.subscribe(HAZARD_TOPIC, handler)
+    for data in (b"1", b"2", b"3"):
+        await pubsub.publish(HAZARD_TOPIC, data)
+    await wait_until(lambda: len(got) >= 3)
+
+    assert sorted(got) == [b"1", b"2", b"3"]  # real Pub/Sub doesn't promise order
+    assert "bad message" in caplog.text

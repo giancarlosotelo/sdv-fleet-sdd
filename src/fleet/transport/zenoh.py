@@ -1,8 +1,10 @@
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from fleet.transport import TransportUnavailable
 
+log = logging.getLogger(__name__)
 KeyHandler = Callable[[str, bytes], Awaitable[None]]
 
 
@@ -44,7 +46,10 @@ class StandInZenoh:
             raise TransportUnavailable("stand-in zenoh is down")
         for key_expr, handler in self._subs:
             if key_matches(key_expr, key):
-                await handler(key, payload)
+                try:
+                    await handler(key, payload)
+                except Exception:  # one failing subscriber must not stop the others (like Zenoh)
+                    log.exception("zenoh subscriber failed on %s", key)
 
     async def subscribe(self, key_expr: str, handler: KeyHandler) -> None:
         self._subs.append((key_expr, handler))

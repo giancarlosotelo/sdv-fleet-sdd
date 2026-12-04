@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import uuid
 
@@ -8,6 +9,7 @@ from google.cloud import pubsub_v1
 from fleet.transport import TransportUnavailable
 from fleet.transport.pubsub import MessageHandler
 
+log = logging.getLogger(__name__)
 PROJECT = "fleet-local"
 DEFAULT_EMULATOR = "127.0.0.1:8085"
 # The client retries for up to 600 s; fail fast so the outbox buffers and backs off (REQ-074).
@@ -65,7 +67,11 @@ class RealPubSub:
 
         async def drain() -> None:
             while True:
-                await handler(await queue.get())
+                data = await queue.get()
+                try:
+                    await handler(data)
+                except Exception:  # one bad message must not end the subscription
+                    log.exception("pubsub subscriber failed on %s", topic)
 
         self._tasks.append(asyncio.create_task(drain()))
         self._pulls.append(self._subscriber.subscribe(sub_path, callback=on_message))

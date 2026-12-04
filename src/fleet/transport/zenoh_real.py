@@ -1,11 +1,13 @@
 import asyncio
 import json
+import logging
 
 import zenoh
 
 from fleet.transport import TransportUnavailable
 from fleet.transport.zenoh import KeyHandler
 
+log = logging.getLogger(__name__)
 DEFAULT_ENDPOINT = "tcp/127.0.0.1:7447"
 
 
@@ -39,7 +41,11 @@ class RealZenoh:
 
         async def drain() -> None:
             while True:
-                await handler(*await queue.get())
+                key, payload = await queue.get()
+                try:
+                    await handler(key, payload)
+                except Exception:  # one bad message must not end the subscription
+                    log.exception("zenoh subscriber failed on %s", key)
 
         self._tasks.append(asyncio.create_task(drain()))
         self._subs.append(self._session.declare_subscriber(key_expr, on_sample))

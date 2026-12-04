@@ -1,7 +1,9 @@
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any, Protocol
 
+log = logging.getLogger(__name__)
 OnChange = Callable[[dict[str, Any]], Awaitable[None]]
 
 
@@ -40,7 +42,10 @@ class InMemoryTwin:
         for path, value in values.items():  # one update per signal, like the Kuksa Databroker
             for paths, on_change in self._subscribers:
                 if path in paths:
-                    await on_change({path: value})
+                    try:
+                        await on_change({path: value})
+                    except Exception:  # one bad update must not stop the others, as in KuksaTwin
+                        log.exception("twin subscriber failed on %s", path)
 
     async def get(self, paths: list[str]) -> dict[str, Any]:
         self._check(paths)

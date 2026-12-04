@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
@@ -15,6 +16,7 @@ from fleet.cloud.trips import TripTracker
 from fleet.config import FleetConfig
 from fleet.transport.pubsub import PubSub
 
+log = logging.getLogger(__name__)
 LATENCY_TARGET_MS = 2000
 Listener = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -56,7 +58,10 @@ class CloudService:
 
     async def _emit(self, event: dict[str, Any]) -> None:
         for listener in self._listeners:
-            await listener(event)
+            try:
+                await listener(event)
+            except Exception:  # one broken dashboard client must not stop the others
+                log.exception("listener failed on %s event", event.get("type"))
 
     async def start(self, pubsub: PubSub) -> None:
         await pubsub.subscribe(TELEMETRY_TOPIC, self.handle)
