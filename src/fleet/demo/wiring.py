@@ -5,6 +5,7 @@ import json
 import random
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 import uvicorn
 
@@ -34,9 +35,6 @@ class DemoOptions:
     seed: int = 42
     db: Path = Path("out/fleet.db")
     capture: Path | None = None
-    real_kuksa: bool = False
-    real_zenoh: bool = False
-    real_pubsub: bool = False
     vans: bool = True
     dt_s: float = 0.1
 
@@ -87,28 +85,62 @@ class Demo:
         self.storage.close()
 
 
-def _zenoh(opts: DemoOptions) -> Zenoh:
-    if opts.real_zenoh:
+class Adapters(Protocol):
+    """Makes the outside-service adapters for one run (design patterns rule 3, Abstract Factory)."""
+
+    def zenoh(self) -> Zenoh: ...
+    def pubsub(self) -> PubSub: ...
+    async def twin(self, index: int) -> Twin: ...
+
+
+class StandInAdapters:
+    """In-memory stand-ins for Kuksa, Zenoh and Pub/Sub."""
+
+    def zenoh(self) -> Zenoh:
+        return StandInZenoh()
+
+    def pubsub(self) -> PubSub:
+        return StandInPubSub()
+
+    async def twin(self, index: int) -> Twin:
+        return InMemoryTwin(signals.ALL)
+
+
+class RealAdapters:
+    """The real services from deploy/compose.yaml; van `index` gets its own databroker."""
+
+    def zenoh(self) -> Zenoh:
         from fleet.transport.zenoh_real import RealZenoh
 
         return RealZenoh()
-    return StandInZenoh()
 
-
-def _pubsub(opts: DemoOptions) -> PubSub:
-    if opts.real_pubsub:
+    def pubsub(self) -> PubSub:
         from fleet.transport.pubsub_real import RealPubSub
 
         return RealPubSub()
-    return StandInPubSub()
 
-
-async def _twin(opts: DemoOptions, index: int) -> Twin:
-    if opts.real_kuksa:
+    async def twin(self, index: int) -> Twin:
         from fleet.vehicle.twin_kuksa import KuksaTwin
 
         return await KuksaTwin.connect(port=KuksaTwin.BASE_PORT + index)
-    return InMemoryTwin(signals.ALL)
+
+
+@dataclass(frozen=True)
+class MixedAdapters:
+    """Each service from its own family: the command-line flags swap one adapter each."""
+
+    twins: Adapters
+    zenohs: Adapters
+    pubsubs: Adapters
+
+    def zenoh(self) -> Zenoh:
+        return self.zenohs.zenoh()
+
+    def pubsub(self) -> PubSub:
+        return self.pubsubs.pubsub()
+
+    async def twin(self, index: int) -> Twin:
+        return await self.twins.twin(index)
 
 
 async def _capture(pubsub: PubSub, path: Path, clock: Clock) -> None:
@@ -124,10 +156,15 @@ async def _capture(pubsub: PubSub, path: Path, clock: Clock) -> None:
 
 
 async def build_demo(
-    cfg: FleetConfig, routes: dict[str, Polyline], opts: DemoOptions, clock: Clock | None = None
+    cfg: FleetConfig,
+    routes: dict[str, Polyline],
+    opts: DemoOptions,
+    clock: Clock | None = None,
+    adapters: Adapters | None = None,
 ) -> Demo:
     clock = clock or SystemClock()
-    zenoh, pubsub = _zenoh(opts), _pubsub(opts)
+    adapters = adapters or StandInAdapters()
+    zenoh, pubsub = adapters.zenoh(), adapters.pubsub()
     opts.db.parent.mkdir(parents=True, exist_ok=True)
     storage = SqliteStorage(opts.db)
     service = CloudService(cfg, storage, clock)
@@ -138,7 +175,7 @@ async def build_demo(
     await bridge.start()
     twins, sims, publishers = {}, {}, {}
     for i, van in enumerate(cfg.vehicles if opts.vans else ()):
-        twin = await _twin(opts, i)
+        twin = await adapters.twin(i)
         await Detector(twin, van.route.speed_limit_kmh, cfg.thresholds, clock).start()
         publisher = Publisher(
             van.id, twin, zenoh, clock, cfg.publisher.telemetry_hz, cfg.publisher.buffer_size

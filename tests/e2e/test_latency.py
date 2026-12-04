@@ -8,7 +8,7 @@ import websockets
 from fleet.config import load_config
 from fleet.demo.inject import inject_hazards
 from fleet.demo.report import latency_report
-from fleet.demo.wiring import DemoOptions, build_demo
+from fleet.demo.wiring import DemoOptions, RealAdapters, StandInAdapters, build_demo
 from tests.harness.real import require_service
 from tests.harness.routes import fixture_polyline
 from tests.harness.server import free_port
@@ -43,11 +43,10 @@ async def test_req130_hard_brake_to_cloud_and_dashboard_under_2s(tmp_path, mode)
         port=port,
         time_scale=10.0,
         db=tmp_path / "f.db",
-        real_kuksa=real,
-        real_zenoh=real,
-        real_pubsub=real,
     )
-    demo = await build_demo(CFG, ROUTES, opts)
+    demo = await build_demo(
+        CFG, ROUTES, opts, adapters=RealAdapters() if real else StandInAdapters()
+    )
     await demo.start()
     client_latencies = []
     try:

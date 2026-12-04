@@ -3,9 +3,11 @@ from pathlib import Path
 import pytest
 
 from fleet.config import load_config
-from fleet.demo.__main__ import parse
+from fleet.demo.__main__ import adapters_for, parse
 from fleet.demo.wiring import DemoOptions, build_demo
 from fleet.transport import pubsub_real
+from fleet.transport.zenoh import StandInZenoh
+from fleet.vehicle.twin import InMemoryTwin
 from tests.harness.routes import fixture_polyline
 
 pytestmark = pytest.mark.standin
@@ -61,3 +63,12 @@ async def test_req143_demo_server_binds_the_given_host(tmp_path):
     demo.storage.close()
 
     assert demo.server.config.host == "0.0.0.0"
+
+
+async def test_req143_each_real_flag_swaps_only_its_adapter(env):
+    """The cloud image runs --no-vans --real-pubsub: real Pub/Sub, stand-in Zenoh."""
+    adapters = adapters_for(parse(["--no-vans", "--real-pubsub"]))
+
+    assert isinstance(adapters.pubsub(), pubsub_real.RealPubSub)
+    assert isinstance(adapters.zenoh(), StandInZenoh)
+    assert isinstance(await adapters.twin(0), InMemoryTwin)

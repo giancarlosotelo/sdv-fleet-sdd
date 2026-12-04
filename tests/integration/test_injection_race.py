@@ -6,10 +6,9 @@ from pathlib import Path
 import pytest
 
 from fleet.config import load_config
-from fleet.demo import wiring
 from fleet.demo.inject import inject_hazards
 from fleet.demo.report import latency_report
-from fleet.demo.wiring import DemoOptions, build_demo
+from fleet.demo.wiring import DemoOptions, StandInAdapters, build_demo
 from fleet.vehicle import signals
 from fleet.vehicle.twin import InMemoryTwin
 from tests.harness.routes import fixture_polyline
@@ -56,13 +55,16 @@ class LaggingTwin(InMemoryTwin):
             task.cancel()
 
 
-async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path, monkeypatch):
-    async def lagging_twin(opts, index):
+class LaggingAdapters(StandInAdapters):
+    """Stand-ins, except each van's twin lags like a busy Kuksa subscriber."""
+
+    async def twin(self, index):
         return LaggingTwin()
 
-    monkeypatch.setattr(wiring, "_twin", lagging_twin)
+
+async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path):
     opts = DemoOptions(port=free_port(), time_scale=10.0, db=tmp_path / "f.db")
-    demo = await build_demo(CFG, ROUTES, opts)
+    demo = await build_demo(CFG, ROUTES, opts, adapters=LaggingAdapters())
     await demo.start()
     try:
         await wait_until(
