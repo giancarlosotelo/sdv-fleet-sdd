@@ -70,6 +70,11 @@ class CloudService:
     def run_in_background(self) -> None:
         self._task = asyncio.create_task(self._offline_loop())
 
+    async def stop(self) -> None:
+        """Stops the offline loop started by run_in_background."""
+        if self._task:
+            self._task.cancel()
+
     async def _offline_loop(self) -> None:
         while True:
             await self.check_offline()

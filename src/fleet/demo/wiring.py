@@ -78,8 +78,7 @@ class Demo:
         for pub in self.publishers.values():
             await pub.stop()
         await self.bridge.stop()
-        if self.service._task:
-            self.service._task.cancel()
+        await self.service.stop()
         await asyncio.gather(*self.tasks, return_exceptions=True)
         for adapter in (*self.twins.values(), self.vehicle_zenoh, self.service_pubsub):
             close = getattr(adapter, "close", None)  # only the real adapters hold connections

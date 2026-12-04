@@ -1,3 +1,4 @@
+import asyncio
 import itertools
 import json
 from pathlib import Path
@@ -221,3 +222,21 @@ async def test_req110_failing_listener_does_not_stop_the_others(tmp_path, caplog
 
     assert [e["type"] for e in events] == ["alert", "latency"]
     assert "websocket gone" in caplog.text
+
+
+async def test_req083_stop_ends_the_offline_loop(env):
+    """Design principles rule 3: the demo stops the service through stop(), not its private task."""
+    service, storage, clock, send, events = env
+    service.run_in_background()
+    for _ in range(3):
+        await asyncio.sleep(0)  # let the loop run a few rounds on the fake clock
+    assert clock.slept_s > 0
+
+    await service.stop()
+    await asyncio.sleep(0)
+    slept = clock.slept_s
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+    assert clock.slept_s == slept
+    await service.stop()  # stopping twice is harmless
