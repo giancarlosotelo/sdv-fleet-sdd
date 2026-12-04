@@ -67,10 +67,15 @@ async def test_req121_injected_brakes_all_alert_when_the_detector_lags(tmp_path)
     demo = await build_demo(CFG, ROUTES, opts, adapters=LaggingAdapters())
     await demo.start()
     try:
+        # Start braking only once the demo is fully up: the dashboard server shares this event
+        # loop, and its startup can stall the simulators long enough to swallow a brake.
         await wait_until(
-            lambda: all(
-                v["speed_kmh"] is not None
-                for v in demo.service.views.snapshot()["vehicles"].values()
+            lambda: (
+                demo.server.started
+                and all(
+                    v["speed_kmh"] is not None
+                    for v in demo.service.views.snapshot()["vehicles"].values()
+                )
             )
         )
         injections = await inject_hazards(demo, 20)
