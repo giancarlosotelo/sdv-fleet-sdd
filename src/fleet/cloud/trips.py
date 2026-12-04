@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
-from typing import Any
 
+from contracts import Telemetry
 from fleet.cloud.analytics import energy_used_kwh, hazards_per_100km
 from fleet.cloud.storage import Trip
 
@@ -32,8 +32,8 @@ class TripTracker:
         if vehicle_id in self._open:
             self._open[vehicle_id].hazards += 1
 
-    def telemetry(self, msg: dict[str, Any], now_ms: int) -> Trip | None:
-        vid, trip, odo, soc = msg["vehicle_id"], msg["trip"], msg["odometer_km"], msg["soc_pct"]
+    def telemetry(self, msg: Telemetry, now_ms: int) -> Trip | None:
+        vid, trip, odo, soc = msg.vehicle_id, msg.trip, msg.odometer_km, msg.soc_pct
         current = self._open.get(vid)
         if current is None:
             seen_from_start = trip == 1 and odo < 0.1

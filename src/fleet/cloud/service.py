@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from typing import Any
 
-from contracts import HAZARD_TOPIC, TELEMETRY_TOPIC, Invalid
+from contracts import HAZARD_TOPIC, TELEMETRY_TOPIC, HazardEvent, Invalid, Telemetry
 from fleet.clock import Clock
 from fleet.cloud.alerts import AlertBook
 from fleet.cloud.analytics import LatencyStats, latency_stats
@@ -21,13 +21,27 @@ LATENCY_TARGET_MS = 2000
 Listener = Callable[[dict[str, Any]], Awaitable[None]]
 
 
+def _last_reported(msg: Telemetry | None) -> dict[str, Any]:
+    """The telemetry fields the vehicle view shows; all None before the van's first report."""
+    if msg is None:
+        return dict.fromkeys(("lat", "lon", "speed_kmh", "soc_pct", "trip", "odometer_km"))
+    return {
+        "lat": msg.lat,
+        "lon": msg.lon,
+        "speed_kmh": msg.speed_kmh,
+        "soc_pct": msg.soc_pct,
+        "trip": msg.trip,
+        "odometer_km": msg.odometer_km,
+    }
+
+
 class DashboardViews:
     """What the dashboard shows and the live events it gets (design principles rule 1)."""
 
     def __init__(self, cfg: FleetConfig, storage: Storage, is_online: Callable[[str], bool]):
         self._cfg, self._storage, self._is_online = cfg, storage, is_online
         self._vans = {v.id: v for v in cfg.vehicles}
-        self._latest: dict[str, dict[str, Any]] = {}
+        self._latest: dict[str, Telemetry] = {}
         self._latencies: list[int] = []
         self._listeners: list[Listener] = []
 
@@ -41,8 +55,8 @@ class DashboardViews:
             except Exception:  # one broken dashboard client must not stop the others
                 log.exception("listener failed on %s event", event.get("type"))
 
-    def telemetry(self, vid: str, msg: dict[str, Any]) -> None:
-        self._latest[vid] = msg
+    def telemetry(self, msg: Telemetry) -> None:
+        self._latest[msg.vehicle_id] = msg
 
     def hazard_latency(self, latency_ms: int) -> None:
         self._latencies.append(latency_ms)
@@ -59,15 +73,13 @@ class DashboardViews:
         return asdict(stats) | {"target_ms": LATENCY_TARGET_MS, "pass": passing}
 
     def vehicle_view(self, vid: str) -> dict[str, Any]:
-        van, msg = self._vans[vid], self._latest.get(vid, {})
+        van, msg = self._vans[vid], self._latest.get(vid)
         return {
             "id": vid,
             "name": van.name,
             "route_id": van.route.id,
             "online": self._is_online(vid),
-            **{
-                k: msg.get(k) for k in ("lat", "lon", "speed_kmh", "soc_pct", "trip", "odometer_km")
-            },
+            **_last_reported(msg),
         }
 
     def route_table(self) -> list[dict[str, Any]]:
@@ -163,27 +175,26 @@ class CloudService:
         if isinstance(result, Invalid):
             self._storage.add_quarantine(raw, result.reason, t1_ms)
             return
-        msg = result.msg
-        if msg["kind"] == "telemetry":
-            await self._on_telemetry(msg, t1_ms)
+        if isinstance(result.msg, Telemetry):
+            await self._on_telemetry(result.msg, t1_ms)
         else:
-            await self._on_hazard(msg, t1_ms)
+            await self._on_hazard(result.msg, t1_ms)
 
-    async def _on_telemetry(self, msg: dict[str, Any], now_ms: int) -> None:
-        vid = msg["vehicle_id"]
+    async def _on_telemetry(self, msg: Telemetry, now_ms: int) -> None:
+        vid = msg.vehicle_id
         if self._offline.seen(vid, now_ms):
             resolved = self._book.online(vid, now_ms)
             if resolved:
                 await self._save(resolved)
-        self.views.telemetry(vid, msg)
+        self.views.telemetry(msg)
         trip = self._trips.telemetry(msg, now_ms)
         await self.views.emit({"type": "vehicle", "vehicle": self.views.vehicle_view(vid)})
         if trip:
             self._storage.add_trip(trip)
             await self.views.emit({"type": "route_table", "rows": self.views.route_table()})
 
-    async def _on_hazard(self, msg: dict[str, Any], t1_ms: int) -> None:
-        vid = msg["vehicle_id"]
+    async def _on_hazard(self, msg: HazardEvent, t1_ms: int) -> None:
+        vid = msg.vehicle_id
         changed = self._book.hazard(msg, t1_ms, self._trips.current_trip(vid))
         for alert in changed:
             await self._save(alert)

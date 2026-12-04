@@ -2,18 +2,24 @@ import itertools
 
 import pytest
 
+from contracts import HazardEvent
 from fleet.cloud.alerts import AlertBook
 
 
 def hazard(kind, severity, t0, vid="veh-02"):
-    return {
-        "vehicle_id": vid,
-        "hazard_type": kind,
-        "severity": severity,
-        "t0": t0,
-        "lat": 43.9,
-        "lon": -78.86,
-    }
+    return HazardEvent(
+        kind="hazard",
+        schema_version=1,
+        msg_id=f"{t0:08x}-0000-4000-8000-000000000000",
+        vehicle_id=vid,
+        sim_ts=0.0,
+        wall_ts=t0,
+        hazard_type=kind,
+        severity=severity,
+        t0=t0,
+        lat=43.9,
+        lon=-78.86,
+    )
 
 
 @pytest.fixture

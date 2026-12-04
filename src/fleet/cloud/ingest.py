@@ -18,12 +18,12 @@ class Ingest:
 
     def check(self, raw: bytes) -> Valid | Invalid | str:
         result = validate(raw)
-        if isinstance(result, Valid) and result.msg["vehicle_id"] not in self._known:
-            result = Invalid(f"vehicle_id: unknown vehicle {result.msg['vehicle_id']!r}")
+        if isinstance(result, Valid) and result.msg.vehicle_id not in self._known:
+            result = Invalid(f"vehicle_id: unknown vehicle {result.msg.vehicle_id!r}")
         if isinstance(result, Invalid):
             self.rejected += 1
             return result
-        msg_id = result.msg["msg_id"]
+        msg_id = result.msg.msg_id
         if msg_id in self._seen:
             return DUPLICATE
         self._seen[msg_id] = None
