@@ -230,7 +230,7 @@ Each requirement has acceptance criteria (AC) written so that a test can check t
 
 **REQ-121 Hazard injection + latency report.** `--inject-hazards N` writes N harsh-braking decelerations (≥ 7 m/s²) into the vans' twin signals, spread over time and across vans, so each one goes through detector → publisher → transport → cloud. When done, it prints count, median, p95, max and PASS/FAIL against p95 < 2 s, and exits non-zero on FAIL.
 - AC1: N injections produce N hazard alerts in the report.
-- AC2: Each injection goes through the van's simulator (the only writer of the acceleration signal), which holds the deceleration for 1 s of sim time, so a detector whose twin subscription lags still reads it (R4, approved 2026-12-02).
+- AC2: Each injection goes through the van's simulator (the only writer of the acceleration signal), which holds the deceleration for at least 1 s of sim time and until the van's detector has reported it (at most 5 s wall), so a detector whose twin subscription lags still reads it (R4, approved 2026-12-02). The report pairs each injection with the alert carrying the t0 its detector stamped, not a time window (amended 2026-12-04: under load the fixed 1 s hold could end before a lagging detector read it, and a brake started over 250 ms late fell outside the old match window; PR #9 CI, dev log step 3).
 
 ### quality
 

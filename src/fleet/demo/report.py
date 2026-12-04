@@ -6,10 +6,6 @@ from fleet.cloud.storage import Alert
 from fleet.demo.inject import Injection
 from fleet.demo.wiring import Demo
 
-# The detector stamps t0 right after the injected write; a natural brake on the same van
-# within this window is the only thing that could be mistaken for an injection.
-MATCH_WINDOW_MS = 250
-
 
 @dataclass(frozen=True)
 class LatencyReport:
@@ -21,27 +17,14 @@ class LatencyReport:
 
 
 def _match(injections: list[Injection], alerts: list[Alert]) -> list[Alert]:
-    """Pairs each injection with the critical harsh-braking alert it caused, at most one each."""
-    candidates = sorted(
-        (a for a in alerts if a.hazard_type == "harsh_braking" and a.severity == 3),
-        key=lambda a: a.t0_ms,
-    )
-    matched, used = [], set()
-    for inj in injections:
-        hit = next(
-            (
-                a
-                for a in candidates
-                if a.id not in used
-                and a.vehicle_id == inj.vehicle_id
-                and 0 <= a.t0_ms - inj.at_ms < MATCH_WINDOW_MS
-            ),
-            None,
-        )
-        if hit:
-            used.add(hit.id)
-            matched.append(hit)
-    return matched
+    """Pairs each injection with the critical harsh-braking alert carrying the t0 its detector
+    stamped (REQ-121 AC1, AC2). A natural brake has its own t0, so it can't top up a lost one."""
+    by_t0 = {
+        (a.vehicle_id, a.t0_ms): a
+        for a in alerts
+        if a.hazard_type == "harsh_braking" and a.severity == 3
+    }
+    return [by_t0[(i.vehicle_id, i.t0_ms)] for i in injections if (i.vehicle_id, i.t0_ms) in by_t0]
 
 
 def latency_report(demo: Demo, injections: list[Injection]) -> LatencyReport:

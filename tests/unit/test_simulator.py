@@ -125,3 +125,28 @@ def test_req121_injected_brake_is_held_by_the_simulator():
     assert held[-1].speed_kmh == pytest.approx(before.speed_kmh - 7.5 * 1.0 * 3.6)
     assert all(b.odometer_km >= a.odometer_km for a, b in itertools.pairwise(held))
     assert after.accel_ms2 != -7.5
+
+
+def test_req121_injected_brake_can_be_held_until_released():
+    """A detector that reads the brake late still reads it (REQ-121 AC2)."""
+    sim = make("veh-01")
+    next(s for s in run(sim, 120) if s.speed_kmh > 40)
+
+    brake = sim.inject_brake(7.5, hold_s=1.0, until_released=True)
+    held = run(sim, 3.0)
+    brake.release()
+    after = sim.step(DT)
+
+    assert [s.accel_ms2 for s in held] == [-7.5] * 30
+    assert after.accel_ms2 != -7.5
+
+
+def test_req121_released_brake_still_lasts_its_minimum_hold():
+    sim = make("veh-01")
+    next(s for s in run(sim, 120) if s.speed_kmh > 40)
+
+    sim.inject_brake(7.5, hold_s=1.0, until_released=True).release()
+    held = run(sim, 1.0)
+
+    assert [s.accel_ms2 for s in held] == [-7.5] * 10
+    assert sim.step(DT).accel_ms2 != -7.5

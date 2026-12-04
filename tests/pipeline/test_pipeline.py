@@ -6,6 +6,7 @@ from apache_beam.runners.portability.fn_api_runner import FnApiRunner
 from apache_beam.testing.test_pipeline import TestPipeline
 from apache_beam.testing.util import assert_that, equal_to
 
+from contracts import HazardEvent
 from fleet.config import load_config
 from fleet.pipeline.__main__ import run
 from fleet.pipeline.storage import PipelineStorage
@@ -30,7 +31,7 @@ def test_req100_validate_splits_valid_and_quarantine_with_reason():
             | beam.ParDo(ValidateFn(CFG)).with_outputs(QUARANTINE, main=VALID)
         )
         assert_that(
-            out[VALID] | beam.Map(lambda r: r[0]["msg_id"]),
+            out[VALID] | beam.Map(lambda r: r[0].msg_id),
             equal_to([HAZARD["msg_id"]]),
             label="valid",
         )
@@ -43,12 +44,10 @@ def test_req100_validate_splits_valid_and_quarantine_with_reason():
 
 def test_req100_enrich_adds_name_route_and_hazard_latency():
     with TestPipeline(runner=FnApiRunner()) as p:
-        out = p | beam.Create([(HAZARD, HAZARD["t0"] + 250)]) | beam.ParDo(EnrichFn(CFG))
+        item = (HazardEvent(**HAZARD), HAZARD["t0"] + 250)
+        out = p | beam.Create([item]) | beam.ParDo(EnrichFn(CFG))
         assert_that(
-            out
-            | beam.Map(
-                lambda m: (m["vehicle_name"], m["route_id"], m["latency_ms"], m["received_ms"])
-            ),
+            out | beam.Map(lambda e: (e.vehicle_name, e.route_id, e.latency_ms, e.received_ms)),
             equal_to([("Van 02", "B", 250, HAZARD["t0"] + 250)]),
         )
 

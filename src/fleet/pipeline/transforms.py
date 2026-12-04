@@ -1,18 +1,29 @@
 """Beam transforms: validate -> quarantine | enrich -> write (spec REQ-100)."""
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import apache_beam as beam
 
-from contracts import Invalid, validate
+from contracts import HazardEvent, Invalid, Message, Telemetry, validate
 from fleet.config import FleetConfig
 from fleet.pipeline.storage import HazardRow, PipelineStorage
 
 VALID = "valid"
 QUARANTINE = "quarantine"
 Record = tuple[bytes, int]  # raw message, received_ms
+
+
+@dataclass(frozen=True)
+class Enriched:
+    """A valid message plus what the pipeline adds to it (REQ-100)."""
+
+    msg: Message
+    vehicle_name: str
+    route_id: str
+    received_ms: int
+    latency_ms: int | None = None  # hazards only
 
 
 def read_records(source: Path) -> list[Record]:
@@ -59,8 +70,8 @@ class ValidateFn(beam.DoFn):
     def process(self, record: Record):
         raw, received_ms = record
         result = validate(raw)
-        if not isinstance(result, Invalid) and result.msg["vehicle_id"] not in self._known:
-            result = Invalid(f"vehicle_id: unknown vehicle {result.msg['vehicle_id']!r}")
+        if not isinstance(result, Invalid) and result.msg.vehicle_id not in self._known:
+            result = Invalid(f"vehicle_id: unknown vehicle {result.msg.vehicle_id!r}")
         if isinstance(result, Invalid):
             yield beam.pvalue.TaggedOutput(QUARANTINE, (raw, result.reason, received_ms))
         else:
@@ -71,13 +82,11 @@ class EnrichFn(beam.DoFn):
     def __init__(self, cfg: FleetConfig):
         self._vans = {v.id: (v.name, v.route.id) for v in cfg.vehicles}
 
-    def process(self, item: tuple[dict[str, Any], int]):
+    def process(self, item: tuple[Message, int]):
         msg, received_ms = item
-        name, route_id = self._vans[msg["vehicle_id"]]
-        enriched = msg | {"vehicle_name": name, "route_id": route_id, "received_ms": received_ms}
-        if msg["kind"] == "hazard":
-            enriched["latency_ms"] = received_ms - msg["t0"]
-        yield enriched
+        name, route_id = self._vans[msg.vehicle_id]
+        latency_ms = received_ms - msg.t0 if isinstance(msg, HazardEvent) else None
+        yield Enriched(msg, name, route_id, received_ms, latency_ms)
 
 
 class WriteFn(beam.DoFn):
@@ -92,23 +101,25 @@ class WriteFn(beam.DoFn):
     def teardown(self):
         self._storage.close()
 
-    def process(self, msg: dict[str, Any]):
-        if msg["kind"] == "telemetry":
-            core = {k: v for k, v in msg.items() if k not in ("vehicle_name", "route_id")}
-            self._storage.add_telemetry(core, msg["vehicle_name"], msg["route_id"])
-        elif msg["hazard_type"] != "none":
+    def process(self, item: Enriched):
+        msg = item.msg
+        if isinstance(msg, Telemetry):
+            # The stored row keeps received_ms with the message, as it did before typing.
+            row = msg.to_dict() | {"received_ms": item.received_ms}
+            self._storage.add_telemetry(row, item.vehicle_name, item.route_id)
+        elif msg.hazard_type != "none":
             self._storage.save_hazard(
                 HazardRow(
-                    id=msg["msg_id"],
-                    vehicle_id=msg["vehicle_id"],
+                    id=msg.msg_id,
+                    vehicle_id=msg.vehicle_id,
                     kind="hazard",
-                    hazard_type=msg["hazard_type"],
-                    severity=msg["severity"],
-                    t0_ms=msg["t0"],
-                    t1_ms=msg["received_ms"],
-                    lat=msg["lat"],
-                    lon=msg["lon"],
-                    opened_ms=msg["received_ms"],
+                    hazard_type=msg.hazard_type,
+                    severity=msg.severity,
+                    t0_ms=msg.t0,
+                    t1_ms=item.received_ms,
+                    lat=msg.lat,
+                    lon=msg.lon,
+                    opened_ms=item.received_ms,
                 )
             )
 

@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterable
 from dataclasses import replace
-from typing import Any
 
+from contracts import HazardEvent
 from fleet.cloud.storage import Alert
 
 
@@ -25,12 +25,12 @@ class AlertBook:
     def offline_vehicles(self) -> list[str]:
         return list(self._offline)
 
-    def hazard(self, msg: dict[str, Any], t1_ms: int, trip: int | None) -> list[Alert]:
+    def hazard(self, msg: HazardEvent, t1_ms: int, trip: int | None) -> list[Alert]:
         """Returns the alerts that changed: the resolved previous one and/or the newly opened one."""
-        vid = msg["vehicle_id"]
+        vid = msg.vehicle_id
         # The detector stamps every change with its t0: older is stale, identical is a resend.
         # Two changes can share a millisecond, so an equal t0 with a different hazard is new.
-        incoming = (msg["t0"], msg["hazard_type"], msg["severity"])
+        incoming = (msg.t0, msg.hazard_type, msg.severity)
         last = self._last.get(vid)
         if last and (incoming[0] < last[0] or incoming == last):
             return []
@@ -40,17 +40,17 @@ class AlertBook:
         if current:
             changed.append(replace(current, resolved_ms=t1_ms))
             del self._hazard[vid]
-        if msg["hazard_type"] != "none":
+        if msg.hazard_type != "none":
             opened = Alert(
                 id=self._new_id(),
                 vehicle_id=vid,
                 kind="hazard",
-                hazard_type=msg["hazard_type"],
-                severity=msg["severity"],
-                t0_ms=msg["t0"],
+                hazard_type=msg.hazard_type,
+                severity=msg.severity,
+                t0_ms=msg.t0,
                 t1_ms=t1_ms,
-                lat=msg["lat"],
-                lon=msg["lon"],
+                lat=msg.lat,
+                lon=msg.lon,
                 opened_ms=t1_ms,
                 resolved_ms=None,
                 acked_ms=None,

@@ -1,10 +1,27 @@
 import pytest
 
+from contracts import Telemetry
 from fleet.cloud.trips import TripTracker
 
 
 def tel(trip, odo, soc, vid="veh-02"):
-    return {"vehicle_id": vid, "trip": trip, "odometer_km": odo, "soc_pct": soc}
+    return Telemetry(
+        kind="telemetry",
+        schema_version=1,
+        msg_id="00000000-0000-4000-8000-000000000000",
+        vehicle_id=vid,
+        sim_ts=0.0,
+        wall_ts=0,
+        lat=43.9,
+        lon=-78.86,
+        speed_kmh=0.0,
+        accel_ms2=0.0,
+        traction_active=False,
+        soc_pct=soc,
+        coolant_c=80.0,
+        odometer_km=odo,
+        trip=trip,
+    )
 
 
 @pytest.fixture
