@@ -44,7 +44,7 @@ pipeline (Beam): message files ──► its own storage
 - **Check on every change:** run the script below. It must print `OK`.
 
 ```bash
-python swe-book-skills/01-architecture/check_deps.py
+python .claude/skills/architecture/check_deps.py
 ```
 
 ## Left alone on purpose

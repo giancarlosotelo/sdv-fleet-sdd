@@ -1,6 +1,6 @@
 """Flag big classes and access to other objects' private attributes (see SKILL.md).
 
-Usage: python swe-book-skills/02-design-principles/check_design.py [repo_root]
+Usage: python .claude/skills/design-principles/check_design.py [repo_root]
 """
 
 import ast
@@ -39,7 +39,7 @@ def check_file(path: Path, rel: str) -> list[str]:
 
 
 def main() -> int:
-    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3]
     files = list((root / "src" / "fleet").rglob("*.py")) + list((root / "contracts").rglob("*.py"))
     errors = []
     for path in sorted(files):

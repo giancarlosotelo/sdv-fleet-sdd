@@ -28,7 +28,7 @@ Both rows change `src/` and `tests/`: Phase 2 only.
 ## Checks
 
 ```bash
-python swe-book-skills/03-design-patterns/check_patterns.py
+python .claude/skills/design-patterns/check_patterns.py
 ```
 
 The script flags a loop that calls an observer (`handler`, `on_change`, `listener`, `callback`) outside a `try` that catches `Exception` (rule 2), and a test that patches a private name (`monkeypatch.setattr(module, "_name", ...)`) (rule 3). Today: 6 observer loops and 1 patched private factory.

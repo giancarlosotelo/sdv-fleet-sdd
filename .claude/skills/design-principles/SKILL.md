@@ -31,7 +31,7 @@ Run both. Each must pass.
 
 ```bash
 ruff check src contracts --select C901 --config "lint.mccabe.max-complexity=10"
-python swe-book-skills/02-design-principles/check_design.py
+python .claude/skills/design-principles/check_design.py
 ```
 
 `check_design.py` flags classes with more than 12 methods (the book gives no fixed limit; 12 is our line for "look at this class") and any access to another object's private attribute.

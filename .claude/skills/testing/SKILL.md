@@ -32,9 +32,9 @@ Rows 1–3 change only `tests/`. Row 4 needs the `pytest-cov` dependency: ask th
 ## Checks
 
 ```bash
-python swe-book-skills/04-testing/check_tests.py              # rules 1 and 2, a few seconds
-python swe-book-skills/04-testing/check_tests.py --repeat 20  # rule 3, about 20 minutes
-python swe-book-skills/04-testing/check_tests.py --coverage   # rule 8, needs pytest-cov
+python .claude/skills/testing/check_tests.py              # rules 1 and 2, a few seconds
+python .claude/skills/testing/check_tests.py --repeat 20  # rule 3, about 20 minutes
+python .claude/skills/testing/check_tests.py --coverage   # rule 8, needs pytest-cov
 ```
 
 With no option, the script reads the test files and flags fixed waits for a result (rule 1) and hand-written wait loops (rule 2). `--repeat N` runs the stand-in integration and end-to-end tests N times with all but one CPU kept busy, and prints each failing test with its failure rate. `--coverage` runs the stand-in tests with branch coverage and flags a total under 85 % and real-service files under 80 %; where `apache_beam` isn't installed it leaves the pipeline out of the total. Each mode exits 1 when it finds a problem.

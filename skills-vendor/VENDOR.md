@@ -1,7 +1,7 @@
 # Vendored skills (V1)
 
 The skills in `.claude/skills/` are copied unchanged from their source repos. All three repos are MIT licensed; the licenses are in `licenses/`.
-V1 uses them as is. V2 customizes them; `git diff skills-v1 skills-v2 -- .claude/skills` shows every change.
+V1 uses them as is. V2 doesn't use them: they were removed from `.claude/skills/` and replaced by skills built from Valente's book (see `CLAUDE.md`). Tag `v1-final` has them.
 
 ## Sources
 

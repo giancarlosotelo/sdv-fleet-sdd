@@ -1,6 +1,6 @@
 """Fail if any package imports across a forbidden arrow (see SKILL.md, "Allowed arrows").
 
-Usage: python swe-book-skills/01-architecture/check_deps.py [repo_root]
+Usage: python .claude/skills/architecture/check_deps.py [repo_root]
 """
 
 import ast
@@ -74,7 +74,7 @@ def check(root: Path) -> list[str]:
 
 
 def main() -> int:
-    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3]
     errors = check(root)
     for e in errors:
         print(e)

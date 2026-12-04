@@ -1,6 +1,6 @@
 """Flag observer loops that a failing observer can stop, and tests that patch private factories (see SKILL.md).
 
-Usage: python swe-book-skills/03-design-patterns/check_patterns.py [repo_root]
+Usage: python .claude/skills/design-patterns/check_patterns.py [repo_root]
 """
 
 import ast
@@ -75,7 +75,7 @@ def check_test(path: Path, rel: str) -> list[str]:
 
 
 def main() -> int:
-    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3]
     errors = []
     for path in sorted((root / "src" / "fleet").rglob("*.py")):
         errors += check_src(path, path.relative_to(root).as_posix())
