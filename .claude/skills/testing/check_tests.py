@@ -1,9 +1,9 @@
 """Flag test waits and flaky or uncovered code (see SKILL.md).
 
 Usage:
-  python swe-book-skills/04-testing/check_tests.py [repo_root]              rules 1 and 2
-  python swe-book-skills/04-testing/check_tests.py --repeat 20 [repo_root]  rule 3
-  python swe-book-skills/04-testing/check_tests.py --coverage [repo_root]   rule 8 (needs pytest-cov)
+  python .claude/skills/testing/check_tests.py [repo_root]              rules 1 and 2
+  python .claude/skills/testing/check_tests.py --repeat 20 [repo_root]  rule 3
+  python .claude/skills/testing/check_tests.py --coverage [repo_root]   rule 8 (needs pytest-cov)
 """
 
 import argparse
@@ -214,7 +214,7 @@ def ranges(lines: list[int]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("root", nargs="?", default=Path(__file__).resolve().parents[2], type=Path)
+    parser.add_argument("root", nargs="?", default=Path(__file__).resolve().parents[3], type=Path)
     parser.add_argument("--repeat", type=int, metavar="N")
     parser.add_argument("--coverage", action="store_true")
     args = parser.parse_args()
