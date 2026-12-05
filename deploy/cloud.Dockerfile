@@ -9,4 +9,4 @@ COPY config ./config
 RUN pip install --no-cache-dir -e ".[real]"
 COPY .cache/routes ./.cache/routes
 EXPOSE 8000
-ENTRYPOINT ["fleet-demo", "--no-vans", "--real-pubsub", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["fleet-demo", "--no-vans", "--real-zenoh", "--real-pubsub", "--host", "0.0.0.0", "--port", "8000"]
